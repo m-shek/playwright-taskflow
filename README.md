@@ -1,0 +1,159 @@
+# TaskFlow · Playwright test automation and bug hunting
+
+[![Playwright tests](https://github.com/m-shek/playwright-taskflow/actions/workflows/playwright.yml/badge.svg)](https://github.com/m-shek/playwright-taskflow/actions/workflows/playwright.yml)
+
+A Playwright + TypeScript test suite for TaskFlow, a small task tracker with sign-up, roles, search and a REST API. The application and the tests live in one repository, so the tests rely on the real markup and the real validation rules.
+
+The project shows two things:
+
+1. **Tests that pass on a correct application**: UI, API, access control, boundaries, parallel isolation.
+2. **Tests that find defects**: TaskFlow contains planted defects from OWASP Top 10:2025, OWASP API Security Top 10:2023 and CWE. Each one is off by default, can be switched on separately, and has a detector test that is proven to catch it.
+
+[Русская версия](README.ru.md) · [Latest HTML report](https://m-shek.github.io/playwright-taskflow/) · [Requirements 1.0](docs/requirements.ru.md) · [Requirements 2.0](docs/requirements-v2.ru.md) · [Defect catalogue](docs/bug-catalog.ru.md) · [Real findings](docs/findings/README.md) · [Backlog](docs/backlog.ru.md)
+
+## Bug hunting mode
+
+```bash
+npm run test:hunt              # all planted defects on; every detector must fail
+npm run test:hunt -- SEC-04    # one defect only
+```
+
+With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and shows a "Bug mode" banner on every page. A detector is marked `test.fail()` while its defect is on, so a green hunt run means every planted defect was caught. An unknown ID in `BUGS` stops the server, so a typo cannot produce a clean run.
+
+| ID | Planted defect | Registry | Detector |
+| --- | --- | --- | --- |
+| SEC-01 | Search text pasted into SQL | A05:2025 · CWE-89 | [SEC-01](tests/bugs/SEC-01.spec.ts) |
+| SEC-02a | A viewer can modify a shared task | A01:2025 · API1:2023 · CWE-285 | [SEC-02a](tests/bugs/SEC-02a.spec.ts) |
+| SEC-02b | Revoked sharing still works (stale cache) | A01:2025 · API1:2023 · CWE-639 | [SEC-02b](tests/bugs/SEC-02b.spec.ts) |
+| SEC-03 | Admin endpoints check login, not role | A01:2025 · API5:2023 · CWE-862 | [SEC-03](tests/bugs/SEC-03.spec.ts) |
+| SEC-04 | `PATCH /api/me` accepts `role` | A01:2025 · API3:2023 · CWE-915 | [SEC-04](tests/bugs/SEC-04.spec.ts) |
+| SEC-05a | Comments rendered as HTML (stored XSS) | A05:2025 · CWE-79 | [SEC-05a](tests/bugs/SEC-05a.spec.ts) |
+| SEC-05b | Search text rendered as HTML (reflected XSS) | A05:2025 · CWE-79 | [SEC-05b](tests/bugs/SEC-05b.spec.ts) |
+| SEC-06 | Responses expose password hash and salt | API3:2023 · CWE-200 | [SEC-06](tests/bugs/SEC-06.spec.ts) |
+| SEC-12 | CSV export does not neutralise formulas | A05:2025 · CWE-1236 | [SEC-12](tests/bugs/SEC-12.spec.ts) |
+| SEC-19 | `pageSize` not limited | API4:2023 · CWE-770 | [SEC-19](tests/bugs/SEC-19.spec.ts) |
+| FN-01 | Page count drops the last partial page | Boundary values | [FN-01](tests/bugs/FN-01.spec.ts) |
+| FN-02 | Priority sorted alphabetically | Comparison logic | [FN-02](tests/bugs/FN-02.spec.ts) |
+| FN-10 | Search case-sensitive, ignores tags | Partly met requirement | [FN-10](tests/bugs/FN-10.spec.ts) |
+
+**Isolation is verified:** with each defect switched on alone, exactly its own detector fails and all others pass. This check found two weak spots during development: the SEC-04 detector also depended on SEC-03, and SQL injection broke the search caption that the SEC-05b detector reads. Both were fixed.
+
+**The hunt cannot go green by accident:** it never reuses a running server, checks that the server runs exactly the requested defects, runs without retries, and a meta-test requires one detector per catalogued defect. These guards came from the independent review.
+
+Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–2 (13 defects) are implemented. See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
+
+## What is covered
+
+| Area | Tests | Examples |
+| --- | ---: | --- |
+| API: users | 24 | Length boundaries, email format and login normalisation, case-insensitive duplicates, malformed JSON, credential errors, token revoked on logout |
+| API: tasks | 30 | CRUD and persistence, status filters, newest-first order, POST/PATCH validation and boundaries, atomic rejection, tag normalisation, authentication, access control (IDOR) |
+| API: search and pages | 14 | Defaults, eight invalid parameters, page past the end, order, search with filters, `%` and `_` as literal text |
+| API: profile | 7 | Display name and username rules, case-insensitive conflicts, non-editable fields ignored |
+| API: admin | 5 | User list with task counts, blocking revokes sessions and login, self-block refused |
+| API: sharing | 9 | Viewer and editor rights, role change, revocation, deleted tasks, unknown users, strangers |
+| API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
+| API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
+| Server and robustness | 17 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
+| UI | 27 | Auth, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| Real findings | 34 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
+| Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
+| Bug detectors | 13 | One per planted defect (table above) |
+| Bug mode | 8 | Exact defect set, one detector per defect, banner on three pages, loopback binding, unknown IDs |
+| Setup | 1 | Sign in and save browser state |
+
+228 tests in total.
+
+## How it is built
+
+- **Four Playwright projects.** `setup` signs in once and saves the browser state, `ui` reuses it, `api` runs without a browser, `bugs` holds the detectors.
+- **Fully parallel and order-independent.** Every test creates its own unique data. UI tests that share a user scope assertions to their own rows.
+- **API for setup, UI for behaviour.** Preconditions go through a typed API client.
+- **User-facing locators.** `getByRole` and `getByLabel` first; `data-testid` only for repeated rows. No XPath.
+- **Storage on Node's built-in SQLite** (`node:sqlite`): real SQL, so the injection defect is real. No runtime dependencies.
+- **Checked against false passes.** Mutation checks, `--repeat-each=3`, isolated accounts for list-wide assertions, detectors checked one defect at a time.
+- **CI.** Two jobs: the full suite in secure mode and the hunt with all defects on. The HTML report goes to GitHub Pages; traces of failed tests are kept as artifacts.
+
+## Real bugs found by the tests
+
+These were not planted; the tests found them and each was reproduced before the fix.
+
+| Bug | Found by | Before the fix | Fix |
+| --- | --- | --- | --- |
+| Valid JSON that is not an object (`"text"`, `[]`) | Claude | 422 as if fields were missing | 400 |
+| 100,001-byte ASCII body | Codex review | 500 | 413, request drained so the response is delivered |
+| 100,002-byte UTF-8 body | Codex review | 201 (characters counted, not bytes) | Count bytes |
+| Two tasks with identical timestamps | Codex review | Oldest first | Insertion order breaks ties (SQLite `rowid`) |
+| One request with `Host: a b` | Independent review (Claude, fresh context) | The server process crashed | Parse the path without the Host header, inside the error handler |
+| `page=99999999999999999999` | Independent review | 500 (SQLite datatype mismatch) | Safe-integer validation, bound `LIMIT ? OFFSET ?` |
+| Usernames `Ärger` and `ärger` | Independent review | Both accepted | Unicode-aware comparison |
+| Pager on a one-page list | UI test (Claude) | Always visible: CSS `display: flex` overrode `hidden` | Global `[hidden] { display: none !important }` |
+
+## Real defects found by probing bug classes
+
+A list of typical task-tracker bugs (generated by Gemini, without sources, so used as bug classes rather than facts) was turned into probes against TaskFlow. Eight classes turned out to be real defects in the current version. Each got a report, a test that failed on the unfixed code (25 of 28 failed), and a fix:
+
+| ID | Finding | Class |
+| --- | --- | --- |
+| [R-01](docs/findings/R-01.md) | A title, comment or username of a zero-width space was accepted | Unicode input validation |
+| [R-02](docs/findings/R-02.md) | 60 emoji exceeded the "100 characters" limit (UTF-16 units were counted) | Boundary values, Unicode |
+| [R-03](docs/findings/R-03.md) | A long word without spaces widened the page | Layout |
+| [R-04](docs/findings/R-04.md) | The done checkbox was 13×13 px | Accessibility, WCAG 2.5.8 |
+| [R-05](docs/findings/R-05.md) | The status filter reset after Back from a task | UI state, navigation |
+| [R-06](docs/findings/R-06.md) | A task link opened while signed out was lost at login | Navigation (fix guarded against open redirect) |
+| [R-07](docs/findings/R-07.md) | A task was deleted without confirmation | Error prevention |
+| [R-08](docs/findings/R-08.md) | The UI allowed 200 and 2000 characters where the server allowed 100 and 1000 | Client and server consistency |
+| [R-09](docs/findings/R-09.md) | A form submitted before the page script was ready sent the text in the URL (found through a flaky test) | Start-up race |
+| [R-10](docs/findings/R-10.md) | A slow PATCH still applied after access was revoked (found by the Codex review) | TOCTOU, CWE-367 |
+
+Ideas not taken yet are kept in the [backlog](docs/backlog.ru.md): a kanban board with drag and drop, subtasks, recurring tasks, mentions and more.
+
+## Working with an AI agent
+
+The repository is set up for Claude Code:
+
+- [`CLAUDE.md`](CLAUDE.md): commands and layout.
+- [`.claude/rules/playwright.md`](.claude/rules/playwright.md): locator, assertion and isolation rules, loaded only when tests are touched.
+- [`.claude/skills/pw-new-test`](.claude/skills/pw-new-test/SKILL.md) and [`pw-debug-test`](.claude/skills/pw-debug-test/SKILL.md): writing and debugging tests.
+
+Code is written by one agent and reviewed by another (Claude and Codex); the checks above decide what is accepted.
+
+## Run locally
+
+Requires Node.js 22.13 or newer.
+
+```bash
+npm ci
+npx playwright install chromium
+npm test             # starts the app and runs all tests
+npm run test:hunt    # bug-hunting mode
+npm run report       # opens the HTML report
+```
+
+Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration.
+
+> Never expose a server started with `BUGS` to a network. The first account registered with `ADMIN_EMAIL` becomes the administrator without email confirmation: fine for a local demo, not for production.
+
+## Project layout
+
+```
+app/
+  server.js            API and static files
+  db.js                SQLite schema (node:sqlite)
+  bugs.js              planted-defect catalogue and switch
+  public/              HTML pages and a small API client
+tests/
+  auth.setup.ts        signs in once and saves storage state
+  api/                 API tests
+  ui/                  browser tests
+  bugs/                one detector per planted defect, plus bug-mode checks
+playwright-utils/      fixtures, typed API client, test data
+scripts/hunt.mjs       runs detectors with BUGS set
+docs/                  requirements, defect catalogue, manual bug reports (docs/bugs)
+.claude/               rules and skills for the AI agent
+.github/workflows/     CI and report publishing
+```
+
+## License
+
+[MIT](LICENSE)

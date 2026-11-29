@@ -1,0 +1,27 @@
+{
+  "name": "playwright-taskflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright test automation portfolio: UI, API and access-control tests for a small task tracker that lives in the same repository.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "node app/server.js",
+    "test": "playwright test",
+    "test:ui": "playwright test --project=ui",
+    "test:api": "playwright test --project=api",
+    "test:headed": "playwright test --project=ui --headed",
+    "test:bugs": "playwright test --project=bugs",
+    "test:hunt": "node scripts/hunt.mjs",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

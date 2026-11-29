@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My tasks · TaskFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header>
+      <span class="brand">TaskFlow</span>
+      <span>
+        <span id="current-user"></span>
+        <button type="button" class="secondary" id="logout">Log out</button>
+      </span>
+    </header>
+    <main>
+      <section class="card">
+        <h2>New task</h2>
+        <p class="alert" role="alert" id="error" hidden></p>
+        <form id="task-form" novalidate>
+          <div class="field">
+            <label for="title">Title</label>
+            <input id="title" name="title" aria-describedby="title-counter" />
+            <span class="hint counter" id="title-counter" data-testid="title-counter" aria-live="polite">0 / 100</span>
+          </div>
+          <div class="field">
+            <label for="tags">Tags</label>
+            <input id="tags" name="tags" aria-describedby="tags-counter" />
+            <span class="hint counter" id="tags-counter" data-testid="tags-counter" aria-live="polite">0 / 5 tags; 0 / 20 characters per tag</span>
+          </div>
+          <div class="field">
+            <label for="priority">Priority</label>
+            <select id="priority" name="priority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <button type="submit" disabled data-enable-when-ready>Add task</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h1>My tasks</h1>
+        <form id="search-form" class="search" role="search">
+          <label for="search">Search</label>
+          <input id="search" name="q" type="search" />
+          <button type="submit" class="secondary" disabled data-enable-when-ready>Search</button>
+          <button type="button" class="secondary" id="export">Export CSV</button>
+        </form>
+        <p class="hint" id="search-info" hidden></p>
+        <div class="filters" role="group" aria-label="Filter tasks">
+          <button type="button" class="secondary" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="secondary" data-filter="open" aria-pressed="false">Open</button>
+          <button type="button" class="secondary" data-filter="done" aria-pressed="false">Done</button>
+        </div>
+        <p class="hint" id="empty" hidden>No tasks yet</p>
+        <ul class="task-list" aria-label="Tasks" id="task-list"></ul>
+        <nav class="pager" aria-label="Pages" id="pager" hidden>
+          <button type="button" class="secondary" id="prev-page">Previous</button>
+          <span id="page-info"></span>
+          <button type="button" class="secondary" id="next-page">Next</button>
+        </nav>
+      </section>
+
+      <section class="card">
+        <h2>Shared with me</h2>
+        <p class="hint" id="shared-empty">Nothing is shared with you yet</p>
+        <ul class="task-list" aria-label="Shared tasks" id="shared-list"></ul>
+      </section>
+    </main>
+
+    <dialog id="confirm-delete" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Delete task?</h2>
+      <p id="confirm-text"></p>
+      <div class="actions">
+        <button type="button" class="secondary" id="confirm-cancel">Cancel</button>
+        <button type="button" class="danger" id="confirm-ok">Delete task</button>
+      </div>
+    </dialog>
+
+    <script type="module">
+      import { api, session, showError, enabledBugs, markReady } from '/api.js';
+      import { countChars, checkLength } from '/text.js';
+
+      if (!session.token) location.replace('/');
+
+      const bugs = await enabledBugs;
+      // R-05: search, filter and page live in the address, so Back and shared links restore them.
+      const initial = new URLSearchParams(location.search);
+      let query = initial.get('q') ?? '';
+      document.getElementById('search').value = query;
+      const TITLE_MAX = 100;
+
+      const form = document.getElementById('task-form');
+      const error = document.getElementById('error');
+      const list = document.getElementById('task-list');
+      const empty = document.getElementById('empty');
+      const pager = document.getElementById('pager');
+      const PAGE_SIZE = 50;
+      let filter = ['open', 'done'].includes(initial.get('status')) ? initial.get('status') : 'all';
+      const initialPage = initial.get('page') ?? '';
+      let page = /^[1-9]\d*$/.test(initialPage) && Number.isSafeInteger(Number(initialPage)) &&
+        (Number(initialPage) - 1) * PAGE_SIZE <= Number.MAX_SAFE_INTEGER ? Number(initialPage) : 1;
+
+      function syncUrl() {
+        const url = new URL(location.href);
+        for (const [key, value] of [['q', query], ['status', filter === 'all' ? '' : filter], ['page', page > 1 ? String(page) : '']]) {
+          if (value) url.searchParams.set(key, value);
+          else url.searchParams.delete(key);
+        }
+        history.replaceState(null, '', url);
+      }
+
+      function showFilter() {
+        for (const button of document.querySelectorAll('[data-filter]')) {
+          button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+        }
+      }
+      showFilter();
+
+      // R-08: the counter uses the same visible-character rule as the server.
+      const titleInput = document.getElementById('title');
+      const titleCounter = document.getElementById('title-counter');
+      function updateTitleCounter() {
+        const count = countChars(titleInput.value.trim());
+        titleCounter.textContent = `${count} / ${TITLE_MAX}`;
+        const tooLong = checkLength(titleInput.value.trim(), { max: TITLE_MAX }) === 'long';
+        titleCounter.classList.toggle('over', tooLong);
+        return tooLong;
+      }
+      titleInput.addEventListener('input', updateTitleCounter);
+
+      const tagsInput = document.getElementById('tags');
+      const tagsCounter = document.getElementById('tags-counter');
+      function updateTagsCounter() {
+        const tags = tagsInput.value.split(',').map((tag) => tag.trim().toLowerCase())
+          .filter((tag) => checkLength(tag, { max: 20 }) !== 'blank');
+        const longest = Math.max(0, ...tags.map(countChars));
+        tagsCounter.textContent = `${tags.length} / 5 tags; ${longest} / 20 characters per tag`;
+        const tooLong = tags.some((tag) => checkLength(tag, { max: 20 }) === 'long');
+        tagsCounter.classList.toggle('over', tags.length > 5 || tooLong);
+        return tags.length > 5 ? 'At most 5 tags are allowed' : tooLong ? 'Each tag must be at most 20 characters' : '';
+      }
+      tagsInput.addEventListener('input', updateTagsCounter);
+
+      // R-07: deleting a task is irreversible, so it is confirmed in a modal dialog.
+      const confirmDialog = document.getElementById('confirm-delete');
+      function confirmDelete(title) {
+        document.getElementById('confirm-text').textContent = `"${title}" and its comments will be deleted permanently.`;
+        confirmDialog.showModal();
+        return new Promise((resolve) => {
+          const finish = (ok) => {
+            confirmDialog.removeEventListener('close', onClose);
+            if (confirmDialog.open) confirmDialog.close();
+            resolve(ok);
+          };
+          const onClose = () => finish(false);
+          confirmDialog.addEventListener('close', onClose);
+          document.getElementById('confirm-ok').onclick = () => finish(true);
+          document.getElementById('confirm-cancel').onclick = () => finish(false);
+        });
+      }
+
+      async function loadUser() {
+        try {
+          const { user } = await api('GET', '/api/me');
+          document.getElementById('current-user').textContent =
+            `Signed in as ${user.displayName || user.username}`;
+        } catch (err) {
+          if (err.status === 401) {
+            session.token = null;
+            location.replace('/');
+          }
+        }
+      }
+
+      function renderTask(task) {
+        const item = document.createElement('li');
+        item.setAttribute('data-testid', 'task-item');
+        item.classList.toggle('done', task.done);
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = task.done;
+        checkbox.setAttribute('aria-label', `Mark "${task.title}" as done`);
+        checkbox.addEventListener('change', async () => {
+          await api('PATCH', `/api/tasks/${task.id}`, { done: checkbox.checked });
+          await loadTasks();
+        });
+
+        const title = document.createElement('span');
+        title.className = 'title';
+        const link = document.createElement('a');
+        link.href = `/task.html?id=${encodeURIComponent(task.id)}`;
+        link.textContent = task.title;
+        title.append(link);
+        for (const tag of task.tags) {
+          const chip = document.createElement('span');
+          chip.className = 'tag';
+          chip.textContent = tag;
+          title.append(chip);
+        }
+
+        const priority = document.createElement('span');
+        priority.className = 'priority';
+        priority.textContent = task.priority;
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'danger';
+        remove.textContent = 'Delete';
+        remove.setAttribute('aria-label', `Delete "${task.title}"`);
+        remove.addEventListener('click', async () => {
+          if (!(await confirmDelete(task.title))) return;
+          await api('DELETE', `/api/tasks/${task.id}`);
+          await loadTasks();
+        });
+
+        item.append(checkbox, title, priority, remove);
+        return item;
+      }
+
+      async function loadTasks() {
+        const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+        if (filter !== 'all') params.set('status', filter);
+        if (query) params.set('q', query);
+        // Shown before the request: the user sees what is being searched even if the request fails.
+        renderSearchInfo();
+        const { tasks, pages } = await api('GET', `/api/tasks?${params}`);
+        if (page > pages) {
+          page = pages;
+          return loadTasks();
+        }
+        syncUrl();
+        list.replaceChildren(...tasks.map(renderTask));
+        empty.textContent = query ? 'No tasks match your search' : 'No tasks yet';
+        empty.hidden = tasks.length > 0;
+        pager.hidden = pages <= 1;
+        document.getElementById('page-info').textContent = `Page ${page} of ${pages}`;
+        document.getElementById('prev-page').disabled = page <= 1;
+        document.getElementById('next-page').disabled = page >= pages;
+      }
+
+      function renderSearchInfo() {
+        const info = document.getElementById('search-info');
+        info.hidden = !query;
+        // [SEC-05b] Reflected XSS: the search text from the URL is inserted as HTML.
+        if (bugs.includes('SEC-05b')) info.innerHTML = `Results for “${query}”`;
+        else info.textContent = `Results for “${query}”`;
+      }
+
+      async function loadShared() {
+        const { tasks } = await api('GET', '/api/shared-tasks');
+        const items = tasks.map((task) => {
+          const item = document.createElement('li');
+          item.setAttribute('data-testid', 'shared-item');
+          const link = document.createElement('a');
+          link.className = 'title';
+          link.href = `/task.html?id=${encodeURIComponent(task.id)}`;
+          link.textContent = task.title;
+          const meta = document.createElement('span');
+          meta.className = 'priority';
+          meta.textContent = `${task.owner.username} · ${task.access}`;
+          item.append(link, meta);
+          return item;
+        });
+        document.getElementById('shared-list').replaceChildren(...items);
+        document.getElementById('shared-empty').hidden = items.length > 0;
+      }
+
+      document.getElementById('search-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        query = document.getElementById('search').value.trim();
+        page = 1;
+        await loadTasks();
+      });
+
+      document.getElementById('export').addEventListener('click', async () => {
+        const res = await fetch('/api/tasks/export.csv', { headers: { Authorization: `Bearer ${session.token}` } });
+        const blob = await res.blob();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'tasks.csv';
+        link.click();
+        URL.revokeObjectURL(link.href);
+      });
+
+      document.getElementById('prev-page').addEventListener('click', async () => {
+        page -= 1;
+        await loadTasks();
+      });
+      document.getElementById('next-page').addEventListener('click', async () => {
+        page += 1;
+        await loadTasks();
+      });
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        showError(error, '');
+        if (updateTitleCounter()) {
+          showError(error, `Title must be at most ${TITLE_MAX} characters`);
+          return;
+        }
+        const tagsError = updateTagsCounter();
+        if (tagsError) {
+          showError(error, tagsError);
+          return;
+        }
+        const data = Object.fromEntries(new FormData(form));
+        const tags = data.tags
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean);
+        try {
+          await api('POST', '/api/tasks', { title: data.title, tags, priority: data.priority });
+          form.reset();
+          updateTitleCounter();
+          updateTagsCounter();
+          await loadTasks();
+        } catch (err) {
+          showError(error, err.message);
+        }
+      });
+
+      for (const button of document.querySelectorAll('[data-filter]')) {
+        button.addEventListener('click', async () => {
+          filter = button.dataset.filter;
+          page = 1;
+          showFilter();
+          await loadTasks();
+        });
+      }
+
+      document.getElementById('logout').addEventListener('click', async () => {
+        try {
+          await api('POST', '/api/logout');
+        } finally {
+          session.token = null;
+          location.assign('/');
+        }
+      });
+
+      // All handlers are attached: forms may be submitted from now on (R-09).
+      markReady();
+      await loadUser();
+      await Promise.all([loadTasks(), loadShared()]);
+    </script>
+  </body>
+</html>

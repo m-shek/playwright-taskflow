@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Task · TaskFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header>
+      <span class="brand">TaskFlow</span>
+      <a href="/tasks.html">Back to my tasks</a>
+    </header>
+    <main>
+      <p class="alert" role="alert" id="page-error" hidden></p>
+
+      <section class="card" id="task-card" hidden>
+        <h1 id="task-title"></h1>
+        <p class="hint" id="task-meta"></p>
+        <p class="hint" id="task-access"></p>
+      </section>
+
+      <section class="card" id="sharing-card" hidden>
+        <h2>Sharing</h2>
+        <p class="alert" role="alert" id="share-error" hidden></p>
+        <form id="share-form" novalidate>
+          <div class="field">
+            <label for="share-username">Username</label>
+            <input id="share-username" name="username" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="share-role">Access</label>
+            <select id="share-role" name="role">
+              <option value="viewer">Viewer</option>
+              <option value="editor">Editor</option>
+            </select>
+          </div>
+          <button type="submit" disabled data-enable-when-ready>Share</button>
+        </form>
+        <ul class="task-list" aria-label="People with access" id="share-list"></ul>
+      </section>
+
+      <section class="card" id="comments-card" hidden>
+        <h2>Comments</h2>
+        <p class="hint" id="comments-empty">No comments yet</p>
+        <ul class="task-list" aria-label="Comments" id="comment-list"></ul>
+        <p class="alert" role="alert" id="comment-error" hidden></p>
+        <form id="comment-form" novalidate>
+          <div class="field">
+            <label for="comment-body">Comment</label>
+            <textarea id="comment-body" name="body" aria-describedby="comment-counter"></textarea>
+            <span class="hint">Supports **bold**, `code` and links</span>
+            <span class="hint counter" id="comment-counter" data-testid="comment-counter" aria-live="polite">0 / 1000</span>
+          </div>
+          <button type="submit" disabled data-enable-when-ready>Post comment</button>
+        </form>
+      </section>
+    </main>
+    <script type="module">
+      import { api, session, showError, enabledBugs, markReady } from '/api.js';
+      import { renderMarkup, renderMarkupUnsafe } from '/markup.js';
+      import { countChars, checkLength } from '/text.js';
+
+      // R-06: remember where the visitor wanted to go; the login page returns here.
+      const toLogin = () => location.replace(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
+      if (!session.token) toLogin();
+      const COMMENT_MAX = 1000;
+
+      const bugs = await enabledBugs;
+      const render = bugs.includes('SEC-05a') ? renderMarkupUnsafe : renderMarkup;
+      const taskId = new URLSearchParams(location.search).get('id') ?? '';
+      let me;
+      let access;
+
+      async function loadTask() {
+        const { task, access: level } = await api('GET', `/api/tasks/${encodeURIComponent(taskId)}`);
+        access = level;
+        document.title = `${task.title} · TaskFlow`;
+        document.getElementById('task-title').textContent = task.title;
+        const tags = task.tags.length ? ` · tags: ${task.tags.join(', ')}` : '';
+        document.getElementById('task-meta').textContent =
+          `Priority: ${task.priority} · ${task.done ? 'Done' : 'Open'}${tags}`;
+        document.getElementById('task-access').textContent = `Your access: ${access}`;
+        document.getElementById('task-card').hidden = false;
+        document.getElementById('comments-card').hidden = false;
+        document.getElementById('sharing-card').hidden = access !== 'owner';
+      }
+
+      async function loadComments() {
+        const { comments } = await api('GET', `/api/tasks/${encodeURIComponent(taskId)}/comments`);
+        const items = comments.map((comment) => {
+          const item = document.createElement('li');
+          item.className = 'comment';
+          item.setAttribute('data-testid', 'comment');
+
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          const author = document.createElement('span');
+          author.textContent = comment.author.username;
+          meta.append(author);
+          if (comment.author.id === me.id || access === 'owner') {
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'danger';
+            remove.textContent = 'Delete';
+            remove.setAttribute('aria-label', `Delete comment by ${comment.author.username}`);
+            remove.addEventListener('click', async () => {
+              await api('DELETE', `/api/tasks/${encodeURIComponent(taskId)}/comments/${comment.id}`);
+              await loadComments();
+            });
+            meta.append(remove);
+          }
+
+          const body = document.createElement('div');
+          body.className = 'body';
+          render(body, comment.body);
+
+          item.append(meta, body);
+          return item;
+        });
+        document.getElementById('comment-list').replaceChildren(...items);
+        document.getElementById('comments-empty').hidden = items.length > 0;
+      }
+
+      async function loadShares() {
+        if (access !== 'owner') return;
+        const { shares } = await api('GET', `/api/tasks/${encodeURIComponent(taskId)}/shares`);
+        const items = shares.map((share) => {
+          const item = document.createElement('li');
+          item.setAttribute('data-testid', 'share-item');
+          const label = document.createElement('span');
+          label.className = 'title';
+          label.textContent = `${share.username} · ${share.role}`;
+          const revoke = document.createElement('button');
+          revoke.type = 'button';
+          revoke.className = 'danger';
+          revoke.textContent = 'Revoke';
+          revoke.setAttribute('aria-label', `Revoke access for ${share.username}`);
+          revoke.addEventListener('click', async () => {
+            await api('DELETE', `/api/tasks/${encodeURIComponent(taskId)}/shares/${share.userId}`);
+            await loadShares();
+          });
+          item.append(label, revoke);
+          return item;
+        });
+        document.getElementById('share-list').replaceChildren(...items);
+      }
+
+      // R-08: the same visible-character count as the server.
+      const commentField = document.getElementById('comment-body');
+      const commentCounter = document.getElementById('comment-counter');
+      function updateCommentCounter() {
+        const count = countChars(commentField.value.trim());
+        commentCounter.textContent = `${count} / ${COMMENT_MAX}`;
+        const tooLong = checkLength(commentField.value.trim(), { max: COMMENT_MAX }) === 'long';
+        commentCounter.classList.toggle('over', tooLong);
+        return tooLong;
+      }
+      commentField.addEventListener('input', updateCommentCounter);
+
+      document.getElementById('comment-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const error = document.getElementById('comment-error');
+        showError(error, '');
+        const field = document.getElementById('comment-body');
+        if (updateCommentCounter()) {
+          showError(error, `Comment must be 1-${COMMENT_MAX} characters`);
+          return;
+        }
+        try {
+          await api('POST', `/api/tasks/${encodeURIComponent(taskId)}/comments`, { body: field.value });
+          field.value = '';
+          updateCommentCounter();
+          await loadComments();
+        } catch (err) {
+          showError(error, err.message);
+        }
+      });
+
+      document.getElementById('share-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const error = document.getElementById('share-error');
+        showError(error, '');
+        const form = event.target;
+        const data = Object.fromEntries(new FormData(form));
+        try {
+          await api('POST', `/api/tasks/${encodeURIComponent(taskId)}/shares`, data);
+          form.reset();
+          await loadShares();
+        } catch (err) {
+          showError(error, err.message);
+        }
+      });
+
+      markReady();
+      try {
+        ({ user: me } = await api('GET', '/api/me'));
+        await loadTask();
+        await Promise.all([loadComments(), loadShares()]);
+      } catch (err) {
+        if (err.status === 401) {
+          session.token = null;
+          toLogin();
+        } else {
+          showError(document.getElementById('page-error'), err.status === 404 ? 'Task not found' : err.message);
+        }
+      }
+    </script>
+  </body>
+</html>

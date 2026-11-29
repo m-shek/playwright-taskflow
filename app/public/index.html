@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Log in · TaskFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header><span class="brand">TaskFlow</span></header>
+    <main>
+      <section class="card">
+        <h1>Log in</h1>
+        <p class="alert" role="alert" id="error" hidden></p>
+        <form id="login-form" novalidate>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required />
+          </div>
+          <button type="submit" disabled data-enable-when-ready>Log in</button>
+        </form>
+        <p class="hint">No account yet? <a href="/register.html">Create an account</a></p>
+      </section>
+    </main>
+    <script type="module">
+      import { api, session, showError, markReady } from '/api.js';
+
+      /**
+       * R-06 and FR-21.4: return to the page the visitor came from, but only inside the app.
+       * Rejects absolute URLs, protocol-relative "//host" and "/\host", and other schemes.
+       */
+      function safeNext(raw) {
+        if (!raw || !raw.startsWith('/') || raw.startsWith('//') || /[\\\u0000-\u0020\u007f]/.test(raw)) return '/tasks.html';
+        const target = new URL(raw, location.origin);
+        // Dot segments can turn /a/..//host into //host. Never reparse the
+        // normalized pathname as a new protocol-relative navigation target.
+        return target.origin === location.origin && !target.pathname.startsWith('//') ? target.href : '/tasks.html';
+      }
+      const next = safeNext(new URLSearchParams(location.search).get('next'));
+
+      if (session.token) location.replace(next);
+
+      const form = document.getElementById('login-form');
+      const error = document.getElementById('error');
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        showError(error, '');
+        const data = Object.fromEntries(new FormData(form));
+        try {
+          const { token } = await api('POST', '/api/login', data);
+          session.token = token;
+          location.assign(next);
+        } catch (err) {
+          showError(error, err.message);
+        }
+      });
+      markReady();
+    </script>
+  </body>
+</html>

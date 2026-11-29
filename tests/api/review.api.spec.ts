@@ -1,0 +1,74 @@
+import { request as httpRequest } from 'node:http';
+import { test, expect } from '../../playwright-utils/fixtures';
+import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
+import { csvRecords } from '../../playwright-utils/csv';
+
+// Expect: 100-continue acknowledges that the server received the headers. Keep
+// the body pending while another request changes authorization; no timed sleeps.
+async function pendingWrite(baseURL: string, path: string, token: string, method: string) {
+  const req = httpRequest(new URL(path, baseURL), {
+    method, headers: { Authorization: `Bearer ${token}`, Expect: '100-continue', 'Content-Type': 'application/json' },
+  });
+  const response = new Promise<number>((resolve, reject) => {
+    req.on('response', (res) => { res.resume(); res.on('end', () => resolve(res.statusCode!)); });
+    req.on('error', reject);
+  });
+  const ready = new Promise<void>((resolve, reject) => { req.once('continue', resolve); req.once('error', reject); });
+  req.flushHeaders();
+  await ready;
+  return { req, response };
+}
+
+for (const change of ['revoke', 'downgrade', 'block', 'delete'] as const) {
+  test(`a pending PATCH respects ${change} before committing`, async ({ freshUser: owner, anonApi: editor, adminApi, baseURL }) => {
+    const user = buildUser();
+    await editor.signUp(user);
+    const id = await editor.myId();
+    const task = await owner.api.task({ title: uniqueTitle() });
+    expect((await owner.api.share(task.id, user.username, 'editor')).status()).toBe(201);
+    expect((await editor.getTask(task.id)).status()).toBe(200);
+    const pending = await pendingWrite(baseURL!, `/api/tasks/${task.id}`, editor.authToken!, 'PATCH');
+    try {
+      if (change === 'revoke') expect((await owner.api.revoke(task.id, id)).status()).toBe(204);
+      if (change === 'downgrade') expect((await owner.api.share(task.id, user.username, 'viewer')).status()).toBe(200);
+      if (change === 'block') expect((await adminApi.blockUser(id)).status()).toBe(204);
+      if (change === 'delete') expect((await owner.api.deleteTask(task.id)).status()).toBe(204);
+      pending.req.end(JSON.stringify({ title: 'Unauthorized overwrite' }));
+      expect(await pending.response).toBe(change === 'block' ? 401 : change === 'downgrade' ? 403 : 404);
+      const read = await owner.api.getTask(task.id);
+      if (change === 'delete') expect(read.status()).toBe(404);
+      else expect((await read.json()).task).toEqual(task);
+    } finally { pending.req.destroy(); }
+  });
+}
+
+test('a pending comment cannot be posted after access is revoked', async ({ freshUser: owner, anonApi: viewer, baseURL }) => {
+  const user = buildUser();
+  await viewer.signUp(user);
+  const task = await owner.api.task({ title: uniqueTitle() });
+  await owner.api.share(task.id, user.username, 'viewer');
+  const pending = await pendingWrite(baseURL!, `/api/tasks/${task.id}/comments`, viewer.authToken!, 'POST');
+  try {
+    expect((await owner.api.revoke(task.id, await viewer.myId())).status()).toBe(204);
+    pending.req.end(JSON.stringify({ body: 'Revoked author' }));
+    expect(await pending.response).toBe(404);
+    expect((await (await owner.api.comments(task.id)).json()).comments).toEqual([]);
+  } finally { pending.req.destroy(); }
+});
+
+test('an invisible display name still has a raw length limit', async ({ freshUser: { api } }) => {
+  for (const length of [41, 401]) {
+    const response = await api.updateMe({ displayName: '\u200b'.repeat(length) });
+    expect(response.status()).toBe(422);
+  }
+  expect((await (await api.me()).json()).user.displayName).toBe('');
+});
+
+test('CSV preserves cell boundaries and neutralizes formulas after leading controls are trimmed', async ({ freshUser: { api } }) => {
+  const titles = ['\t=1+1', '\r@SUM(1)', '\n+1', 'normal\r\n=1+1', '"quoted",=1+1'];
+  for (const title of titles) await api.task({ title, tags: ['\t=tag', 'normal\r\n@tag'] });
+  const records = csvRecords(await (await api.exportCsv()).text());
+  expect(records).toHaveLength(titles.length);
+  expect(records.map((r) => r.title).sort()).toEqual(["'=1+1", "'@SUM(1)", "'+1", 'normal\r\n=1+1', '"quoted",=1+1'].sort());
+  for (const record of records) expect(record.tags).toBe("'=tag;normal\r\n@tag");
+});
