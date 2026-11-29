@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Choose a new password · TaskFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header><span class="brand">TaskFlow</span></header>
+    <main>
+      <section class="card">
+        <h1>Choose a new password</h1>
+        <p class="alert" role="alert" id="error" hidden></p>
+        <p class="notice" role="status" id="notice" hidden></p>
+        <form id="reset-form" novalidate>
+          <div class="field">
+            <label for="password">New password</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" required />
+            <span class="hint">8–64 characters</span>
+          </div>
+          <button type="submit" disabled data-enable-when-ready>Set password</button>
+        </form>
+        <p class="hint"><a href="/">Back to log in</a></p>
+      </section>
+    </main>
+    <script type="module">
+      import { api, session, showError, markReady } from '/api.js';
+
+      // The token arrives in the fragment (#token=...), which never reaches the server or the
+      // Referer header. Take it and drop it from the address bar and history straight away.
+      const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? '';
+      history.replaceState(null, '', location.pathname);
+
+      const form = document.getElementById('reset-form');
+      const error = document.getElementById('error');
+      const notice = document.getElementById('notice');
+      if (!token) showError(error, 'This reset link is invalid or has expired');
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        showError(error, '');
+        try {
+          await api('POST', '/api/password-reset/confirm', { token, password: form.password.value });
+          // Every session of the account has ended, including one kept in this browser.
+          session.token = null;
+          form.hidden = true;
+          showError(notice, 'Your password has been changed. Log in with the new password.');
+        } catch (err) {
+          showError(error, err.message);
+        }
+      });
+      markReady();
+    </script>
+  </body>
+</html>

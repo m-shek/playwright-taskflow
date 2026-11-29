@@ -29,14 +29,14 @@ test('[QA-10] every catalogued defect has exactly one detector, and every detect
   }
 });
 
-for (const path of ['/', '/register.html', '/tasks.html', '/task.html']) {
+for (const path of ['/', '/register.html', '/forgot.html', '/reset.html', '/tasks.html', '/task.html']) {
   test(`[BUG-MODE-3] ${path} shows the banner exactly when defects are on`, async ({
     page,
     enabledBugs,
     freshUser: { api },
     signIn,
   }) => {
-    if (path !== '/') await signIn(page, api.authToken!);
+    if (path.startsWith('/task')) await signIn(page, api.authToken!);
 
     await page.goto(path);
     // The page sets data-bug-mode once it has decided about the banner.

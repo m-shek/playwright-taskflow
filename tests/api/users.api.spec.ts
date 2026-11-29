@@ -1,6 +1,9 @@
 import { test, expect } from '../../playwright-utils/fixtures';
 import { buildUser, uniqueId } from '../../playwright-utils/test-data';
 
+// header.claims.signature, each part base64url (FR-21.2).
+const JWT_FORMAT = /^[\w-]+\.[\w-]+\.[\w-]{43}$/;
+
 test.describe('Users API: registration', () => {
   test('registers a user and never returns the password', async ({ anonApi }) => {
     const user = buildUser();
@@ -125,7 +128,7 @@ test.describe('Users API: login', () => {
       expect(response.status()).toBe(200);
       const body = await response.json();
       expect(body.user).toEqual(expectedUser);
-      expect(body.token).toMatch(/^[0-9a-f]{48}$/);
+      expect(body.token).toMatch(JWT_FORMAT);
       const me = await request.get('/api/me', { headers: { Authorization: `Bearer ${body.token}` } });
       expect(me.status()).toBe(200);
       expect(await me.json()).toEqual({ user: expectedUser });
@@ -139,7 +142,7 @@ test.describe('Users API: login', () => {
     const response = await anonApi.login(user.email, user.password);
 
     expect(response.status()).toBe(200);
-    expect((await response.json()).token).toMatch(/^[0-9a-f]{48}$/);
+    expect((await response.json()).token).toMatch(JWT_FORMAT);
   });
 
   test('uses the same message for a wrong password and an unknown email', async ({ anonApi }) => {

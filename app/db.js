@@ -20,9 +20,20 @@ db.exec(`
   );
   CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users (lower(username));
 
-  CREATE TABLE IF NOT EXISTS sessions (
-    token   TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE
+  -- One row per live JWT (its jti). Deleting the row revokes the token before it expires.
+  CREATE TABLE IF NOT EXISTS user_sessions (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS user_sessions_user ON user_sessions (user_id);
+
+  -- Password reset links: only the SHA-256 of the token is stored.
+  CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    used       INTEGER NOT NULL DEFAULT 0
   );
 
   CREATE TABLE IF NOT EXISTS tasks (

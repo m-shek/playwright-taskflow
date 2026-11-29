@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse } from '@playwright/test';
 import type { NewUser } from './test-data';
 
@@ -156,4 +157,53 @@ export class ApiClient {
   deleteTask(id: string): Promise<APIResponse> {
     return this.request.delete(`/api/tasks/${id}`, { headers: this.headers() });
   }
+
+  logout(): Promise<APIResponse> {
+    return this.request.post('/api/logout', { headers: this.headers() });
+  }
+
+  changePassword(currentPassword: unknown, newPassword: unknown): Promise<APIResponse> {
+    return this.request.post('/api/me/password', { data: { currentPassword, newPassword }, headers: this.headers() });
+  }
+
+  requestReset(email: unknown): Promise<APIResponse> {
+    return this.request.post('/api/password-reset', { data: { email } });
+  }
+
+  confirmReset(token: unknown, password: unknown): Promise<APIResponse> {
+    return this.request.post('/api/password-reset/confirm', { data: { token, password } });
+  }
+
+  /** Reset e-mails sent to this address, newest first (GET /api/dev/outbox, DEV_OUTBOX=1). */
+  async outbox(email: string): Promise<ResetMail[]> {
+    const response = await this.request.get('/api/dev/outbox', { params: { to: email } });
+    expect(response.status(), 'the server must run with DEV_OUTBOX=1').toBe(200);
+    return (await response.json()).messages;
+  }
+
+  /** Requests a reset link and returns the token from the newest e-mail. */
+  async resetToken(email: string): Promise<string> {
+    expect((await this.requestReset(email)).status()).toBe(202);
+    const [mail] = await this.outbox(email);
+    expect(mail, `a reset e-mail for ${email}`).toBeDefined();
+    return tokenFromLink(mail.link);
+  }
+}
+
+export type ResetMail = { to: string; subject: string; link: string; sentAt: string; expiresAt: string };
+
+export const tokenFromLink = (link: string): string =>
+  new URLSearchParams(new URL(link, 'http://x').hash.slice(1)).get('token') ?? '';
+
+/** Header and claims of a JWT, decoded without checking the signature. */
+export function decodeJwt(token: string): { header: Record<string, unknown>; claims: Record<string, unknown> } {
+  const [header, claims] = token.split('.').slice(0, 2).map((part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8')));
+  return { header, claims };
+}
+
+/** Builds a JWT from parts; signs it with HS256 when a key is given, otherwise leaves the signature empty. */
+export function forgeJwt(header: object, claims: object, key?: string): string {
+  const input = [header, claims].map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
+  const signature = key ? createHmac('sha256', key).update(input).digest('base64url') : '';
+  return `${input}.${signature}`;
 }

@@ -46,6 +46,7 @@ export default defineConfig({
         command: 'node app/server.js',
         url: `${baseURL}/api/health`,
         reuseExistingServer: !isCI && !huntMode,
-        env: { PORT: String(PORT), BUGS, ADMIN_EMAIL: ADMIN.email },
+        // DEV_OUTBOX: tests read password reset e-mails from /api/dev/outbox.
+        env: { PORT: String(PORT), BUGS, ADMIN_EMAIL: ADMIN.email, DEV_OUTBOX: '1' },
       },
 });

@@ -3,7 +3,7 @@
 // Planted defects (app/bugs.js) are off unless BUGS is set.
 
 import { createServer } from 'node:http';
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +26,16 @@ export const LIMITS = {
 const PRIORITIES = ['low', 'medium', 'high'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const SESSION_TTL_S = 8 * 60 * 60; // FR-21.2
+const LOGIN_LIMIT = { failures: 5, lockMs: 15 * 60_000 }; // FR-21.1
+const RESET_TTL_MS = 30 * 60_000; // FR-19.2
+// Password reset e-mails go to an in-memory outbox readable at GET /api/dev/outbox (FR-19.2).
+// It exposes reset links, so it exists only when DEV_OUTBOX=1.
+const DEV_OUTBOX = process.env.DEV_OUTBOX === '1';
+
+// [SEC-10b] Hard-coded JWT signing key: anyone can mint tokens. A04:2025, API2:2023, CWE-321
+const JWT_KEY = bug('SEC-10b') ? 'secret' : process.env.JWT_SECRET || randomBytes(32).toString('hex');
+
 // Unicode-aware lower(): SQLite's own lower() only folds ASCII.
 db.function('js_lower', { deterministic: true }, (value) => String(value ?? '').toLowerCase());
 
@@ -47,8 +57,8 @@ function publicUser(u) {
   return out;
 }
 
-function send(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
   res.end(body === undefined ? '' : JSON.stringify(body));
 }
 
@@ -92,12 +102,128 @@ function bearerToken(req) {
   return header.startsWith('Bearer ') ? header.slice(7) : null;
 }
 
-function currentUser(req) {
+// ---------- sessions: JWT HS256 (FR-21.2, FR-21.3) ----------
+
+const base64url = (value) => Buffer.from(value).toString('base64url');
+const jwtSignature = (input) => createHmac('sha256', JWT_KEY).update(input).digest('base64url');
+
+function signJwt(payload) {
+  const input = `${base64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${base64url(JSON.stringify(payload))}`;
+  return `${input}.${jwtSignature(input)}`;
+}
+
+const decodePart = (part) => {
+  try {
+    const value = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Claims of a valid, unexpired token, or null. Never throws on malformed input. */
+function verifyJwt(token) {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [head, body, signature] = parts;
+  const header = decodePart(head);
+  const claims = decodePart(body);
+  if (!header || !claims) return null;
+  // [SEC-10a] alg "none" is trusted: an unsigned token is accepted. A04:2025, API2:2023, CWE-347
+  const unsigned = bug('SEC-10a') && String(header.alg).toLowerCase() === 'none';
+  if (!unsigned) {
+    // Only the algorithm we issue; compare the signature text, since base64url decoding is lenient.
+    if (header.alg !== 'HS256') return null;
+    const expected = Buffer.from(jwtSignature(`${head}.${body}`));
+    const given = Buffer.from(signature);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  }
+  if (typeof claims.sub !== 'string' || typeof claims.jti !== 'string') return null;
+  if (!Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000) return null;
+  return claims;
+}
+
+function startSession(user) {
+  const id = randomUUID();
+  db.prepare('INSERT INTO user_sessions (id, user_id, created_at) VALUES (?, ?, ?)').run(id, user.id, new Date().toISOString());
+  const iat = Math.floor(Date.now() / 1000);
+  return signJwt({ sub: user.id, jti: id, iat, exp: iat + SESSION_TTL_S });
+}
+
+/**
+ * The signature vouches for "sub"; the session row (jti) only says the session is
+ * still alive, so logout, blocking and password changes end it before it expires.
+ */
+function currentSession(req) {
   const token = bearerToken(req);
-  if (!token) return null;
-  const row = db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token);
-  const user = row && findUserById(row.user_id);
-  return user && !user.blocked ? user : null;
+  const claims = token && verifyJwt(token);
+  if (!claims) return null;
+  if (!db.prepare('SELECT 1 FROM user_sessions WHERE id = ?').get(claims.jti)) return null;
+  const user = findUserById(claims.sub);
+  return user && !user.blocked ? { user, id: claims.jti } : null;
+}
+
+// ---------- passwords ----------
+
+function passwordError(password) {
+  const { min, max } = LIMITS.password;
+  return typeof password === 'string' && password.length >= min && password.length <= max
+    ? null
+    : `Password must be ${min}-${max} characters`;
+}
+
+function setPassword(userId, password) {
+  const { hash, salt } = hashPassword(password);
+  db.prepare('UPDATE users SET hash = ?, salt = ? WHERE id = ?').run(hash, salt, userId);
+}
+
+const normalizeEmail = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+
+// ---------- login throttling (FR-21.1) ----------
+
+/** `${email}\n${ip}` → { count, first, lockedUntil }. In memory: a restart clears it. */
+const loginFailures = new Map();
+const throttleKey = (email, req) => `${email}\n${req.socket.remoteAddress}`;
+
+function lockedFor(key) {
+  const entry = loginFailures.get(key);
+  return entry && entry.lockedUntil > Date.now() ? entry.lockedUntil - Date.now() : 0;
+}
+
+function recordLoginFailure(key) {
+  const now = Date.now();
+  let entry = loginFailures.get(key);
+  // Failures older than the lock window no longer count.
+  if (!entry || now - entry.first >= LOGIN_LIMIT.lockMs) entry = { count: 0, first: now, lockedUntil: 0 };
+  entry.count += 1;
+  if (entry.count >= LOGIN_LIMIT.failures) entry.lockedUntil = now + LOGIN_LIMIT.lockMs;
+  loginFailures.set(key, entry);
+  if (loginFailures.size > 10_000) {
+    for (const [k, e] of loginFailures) if (e.lockedUntil < now && now - e.first > LOGIN_LIMIT.lockMs) loginFailures.delete(k);
+  }
+}
+
+function clearLoginFailures(email) {
+  for (const key of loginFailures.keys()) if (key.startsWith(`${email}\n`)) loginFailures.delete(key);
+}
+
+// ---------- password reset outbox (FR-19.2) ----------
+
+const outbox = [];
+
+function sendResetMail(user, token) {
+  const sentAt = Date.now();
+  // A relative link, never built from the Host header; the token rides in the fragment,
+  // so it does not reach server logs or the Referer header.
+  outbox.push({
+    to: user.email,
+    subject: 'Reset your TaskFlow password',
+    link: `/reset.html#token=${token}`,
+    sentAt: new Date(sentAt).toISOString(),
+    expiresAt: new Date(sentAt + RESET_TTL_MS).toISOString(),
+  });
+  if (outbox.length > 1000) outbox.shift();
 }
 
 function validateUsername(value) {
@@ -282,12 +408,10 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const username = validateUsername(body.username);
     if (username.error) return fail(res, 422, ...username.error);
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(body.email);
     const password = typeof body.password === 'string' ? body.password : '';
-    const { password: p } = LIMITS;
     if (!EMAIL_RE.test(email)) return fail(res, 422, 'Email is invalid', 'email');
-    if (password.length < p.min || password.length > p.max)
-      return fail(res, 422, `Password must be ${p.min}-${p.max} characters`, 'password');
+    if (passwordError(password)) return fail(res, 422, passwordError(password), 'password');
     if (findUserByEmail(email)) return fail(res, 409, 'Email is already registered', 'email');
     if (findUserByUsername(username.value)) return fail(res, 409, 'Username is already taken', 'username');
 
@@ -310,32 +434,109 @@ async function handleApi(req, res, url) {
 
   if (method === 'POST' && pathname === '/api/login') {
     const body = await readJson(req);
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(body.email);
     const password = typeof body.password === 'string' ? body.password : '';
+    const key = throttleKey(email, req);
+    // [SEC-11a] No limit on login attempts: passwords can be guessed. A07:2025, API4:2023, CWE-307
+    const throttled = !bug('SEC-11a');
+    // A locked pair is refused before the password is checked, so a correct guess reveals nothing.
+    const wait = throttled ? lockedFor(key) : 0;
+    if (wait > 0) {
+      return send(res, 429, { error: { message: 'Too many failed attempts. Try again later' } }, {
+        'Retry-After': String(Math.ceil(wait / 1000)),
+      });
+    }
     const user = findUserByEmail(email);
-    if (!user || !verifyPassword(password, user)) return fail(res, 401, 'Invalid email or password');
+    if (!user || !verifyPassword(password, user)) {
+      if (throttled) recordLoginFailure(key);
+      return fail(res, 401, 'Invalid email or password');
+    }
     if (user.blocked) return fail(res, 403, 'Account is blocked');
-    const token = randomBytes(24).toString('hex');
-    db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, user.id);
-    return send(res, 200, { token, user: publicUser(user) });
+    loginFailures.delete(key);
+    return send(res, 200, { token: startSession(user), user: publicUser(user) });
+  }
+
+  if (method === 'POST' && pathname === '/api/password-reset') {
+    const body = await readJson(req);
+    const email = normalizeEmail(body.email);
+    if (!EMAIL_RE.test(email)) return fail(res, 422, 'Email is invalid', 'email');
+    const user = findUserByEmail(email);
+    if (user) {
+      const token = randomBytes(32).toString('base64url');
+      // Only a hash is stored: a database leak does not hand out working links.
+      db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
+        sha256(token), user.id, Date.now() + RESET_TTL_MS,
+      );
+      sendResetMail(user, token);
+    } else if (bug('SEC-11b')) {
+      // [SEC-11b] User enumeration: unknown e-mails get a different answer. A07:2025, API2:2023, CWE-204
+      return fail(res, 404, 'No account with this email', 'email');
+    }
+    // FR-19.1: the same answer whether or not the account exists.
+    return send(res, 202, { message: 'If an account exists for this email, a reset link has been sent' });
+  }
+
+  if (method === 'POST' && pathname === '/api/password-reset/confirm') {
+    const body = await readJson(req);
+    const tokenHash = typeof body.token === 'string' && body.token ? sha256(body.token) : null;
+    const row = tokenHash && db.prepare('SELECT * FROM password_resets WHERE token_hash = ?').get(tokenHash);
+    // [SEC-10c] The reset token is reusable and never expires. A07:2025, API2:2023, CWE-640
+    const lax = bug('SEC-10c');
+    const invalid = () => fail(res, 400, 'This reset link is invalid or has expired', 'token');
+    if (!row || (!lax && (row.used === 1 || row.expires_at <= Date.now()))) return invalid();
+    // Validate before using the token up, so a typo does not burn the link.
+    if (passwordError(body.password)) return fail(res, 422, passwordError(body.password), 'password');
+    if (!lax) {
+      const used = db
+        .prepare('UPDATE password_resets SET used = 1 WHERE token_hash = ? AND used = 0 AND expires_at > ?')
+        .run(tokenHash, Date.now());
+      if (used.changes === 0) return invalid();
+      // Older links for the same account stop working too.
+      db.prepare('UPDATE password_resets SET used = 1 WHERE user_id = ?').run(row.user_id);
+    }
+    setPassword(row.user_id, body.password);
+    // Whoever knew the old password is signed out everywhere, and the login lock is lifted.
+    db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(row.user_id);
+    clearLoginFailures(findUserById(row.user_id).email);
+    return send(res, 204);
+  }
+
+  if (method === 'GET' && pathname === '/api/dev/outbox' && DEV_OUTBOX) {
+    const to = normalizeEmail(url.searchParams.get('to'));
+    const messages = outbox.filter((m) => !to || m.to === to).reverse();
+    return send(res, 200, { messages });
   }
 
   // Everything below requires authentication.
-  let user = currentUser(req);
+  let session = currentSession(req);
+  let user = session?.user;
   if (!user) return fail(res, 401, 'Authentication required');
 
   // Read the body before taking authorization/task snapshots. While a body is
   // arriving, another request may revoke access, block a user or delete a task.
   const needsBody = (method === 'PATCH' && (pathname === '/api/me' || /^\/api\/tasks\/[\w-]+$/.test(pathname))) ||
-    (method === 'POST' && (pathname === '/api/tasks' || /^\/api\/tasks\/[\w-]+\/(shares|comments)$/.test(pathname)));
+    (method === 'POST' &&
+      (pathname === '/api/tasks' || pathname === '/api/me/password' || /^\/api\/tasks\/[\w-]+\/(shares|comments)$/.test(pathname)));
   const body = needsBody ? await readJson(req) : undefined;
   if (needsBody) {
-    user = currentUser(req);
+    session = currentSession(req);
+    user = session?.user;
     if (!user) return fail(res, 401, 'Authentication required');
   }
 
   if (method === 'POST' && pathname === '/api/logout') {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(bearerToken(req));
+    db.prepare('DELETE FROM user_sessions WHERE id = ?').run(session.id);
+    return send(res, 204);
+  }
+
+  if (method === 'POST' && pathname === '/api/me/password') {
+    const current = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+    if (!verifyPassword(current, user)) return fail(res, 403, 'Current password is incorrect', 'currentPassword');
+    if (passwordError(body.newPassword)) return fail(res, 422, passwordError(body.newPassword), 'newPassword');
+    setPassword(user.id, body.newPassword);
+    // FR-13.2: every other session ends; the one that made the change stays signed in.
+    // [SEC-10d] Changing the password leaves other sessions alive. A07:2025, API2:2023, CWE-613
+    if (!bug('SEC-10d')) db.prepare('DELETE FROM user_sessions WHERE user_id = ? AND id <> ?').run(user.id, session.id);
     return send(res, 204);
   }
 
@@ -397,7 +598,7 @@ async function handleApi(req, res, url) {
       if (!target) return fail(res, 404, 'User not found');
       if (target.id === user.id) return fail(res, 422, 'You cannot block yourself');
       db.prepare('UPDATE users SET blocked = 1 WHERE id = ?').run(target.id);
-      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+      db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(target.id);
       return send(res, 204);
     }
   }
@@ -610,4 +811,6 @@ if (enabledBugs.size > 0) {
   console.warn('WARNING: TaskFlow is running with planted defects. Never expose it to a network.');
   for (const id of enabledBugs) console.warn(`  ${id}  ${CATALOG[id]}`);
 }
-server.listen(PORT, host, () => console.log(`TaskFlow running at http://${host ?? 'localhost'}:${PORT}`));
+if (DEV_OUTBOX) console.warn('WARNING: DEV_OUTBOX=1 serves password reset links at /api/dev/outbox. Development only.');
+// The real port, so PORT=0 (any free port) still prints a usable address.
+server.listen(PORT, host, () => console.log(`TaskFlow running at http://${host ?? 'localhost'}:${server.address().port}`));

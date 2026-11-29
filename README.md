@@ -30,7 +30,14 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 | SEC-05a | Comments rendered as HTML (stored XSS) | A05:2025 · CWE-79 | [SEC-05a](tests/bugs/SEC-05a.spec.ts) |
 | SEC-05b | Search text rendered as HTML (reflected XSS) | A05:2025 · CWE-79 | [SEC-05b](tests/bugs/SEC-05b.spec.ts) |
 | SEC-06 | Responses expose password hash and salt | API3:2023 · CWE-200 | [SEC-06](tests/bugs/SEC-06.spec.ts) |
+| SEC-10a | JWT with `alg: none` accepted | A04:2025 · API2:2023 · CWE-347 | [SEC-10a](tests/bugs/SEC-10a.spec.ts) |
+| SEC-10b | JWT signing key hard-coded as `secret` | A04:2025 · API2:2023 · CWE-321 | [SEC-10b](tests/bugs/SEC-10b.spec.ts) |
+| SEC-10c | Password reset token reusable, never expires | A07:2025 · API2:2023 · CWE-640 | [SEC-10c](tests/bugs/SEC-10c.spec.ts) |
+| SEC-10d | Password change keeps other sessions alive | A07:2025 · API2:2023 · CWE-613 | [SEC-10d](tests/bugs/SEC-10d.spec.ts) |
+| SEC-11a | No limit on failed logins | A07:2025 · API4:2023 · CWE-307 | [SEC-11a](tests/bugs/SEC-11a.spec.ts) |
+| SEC-11b | Password reset reveals registered emails | A07:2025 · API2:2023 · CWE-204 | [SEC-11b](tests/bugs/SEC-11b.spec.ts) |
 | SEC-12 | CSV export does not neutralise formulas | A05:2025 · CWE-1236 | [SEC-12](tests/bugs/SEC-12.spec.ts) |
+| SEC-13 | Login follows `?next=` to another site | A01:2025 · CWE-601 | [SEC-13](tests/bugs/SEC-13.spec.ts) |
 | SEC-19 | `pageSize` not limited | API4:2023 · CWE-770 | [SEC-19](tests/bugs/SEC-19.spec.ts) |
 | FN-01 | Page count drops the last partial page | Boundary values | [FN-01](tests/bugs/FN-01.spec.ts) |
 | FN-02 | Priority sorted alphabetically | Comparison logic | [FN-02](tests/bugs/FN-02.spec.ts) |
@@ -40,7 +47,7 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 
 **The hunt cannot go green by accident:** it never reuses a running server, checks that the server runs exactly the requested defects, runs without retries, and a meta-test requires one detector per catalogued defect. These guards came from the independent review.
 
-Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–2 (13 defects) are implemented. See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
+Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–3 (20 defects) are implemented. See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
 
 ## What is covered
 
@@ -50,19 +57,21 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: tasks | 30 | CRUD and persistence, status filters, newest-first order, POST/PATCH validation and boundaries, atomic rejection, tag normalisation, authentication, access control (IDOR) |
 | API: search and pages | 14 | Defaults, eight invalid parameters, page past the end, order, search with filters, `%` and `_` as literal text |
 | API: profile | 7 | Display name and username rules, case-insensitive conflicts, non-editable fields ignored |
+| API: sessions and passwords | 38 | JWT claims and lifetime, edited and foreign-algorithm tokens, malformed tokens, expiry on a server with a known key, login lock with Retry-After, lock per account, normalised e-mails, password change, one-time reset links, outbox only in development |
 | API: admin | 5 | User list with task counts, blocking revokes sessions and login, self-block refused |
 | API: sharing | 9 | Viewer and editor rights, role change, revocation, deleted tasks, unknown users, strangers |
 | API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
-| Server and robustness | 17 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
-| UI | 27 | Auth, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
+| UI | 32 | Auth, password reset, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
 | Real findings | 34 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
-| Bug detectors | 13 | One per planted defect (table above) |
-| Bug mode | 8 | Exact defect set, one detector per defect, banner on three pages, loopback binding, unknown IDs |
+| Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
+| Bug detectors | 20 | One per planted defect (table above) |
+| Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-228 tests in total.
+297 tests in total.
 
 ## How it is built
 
@@ -105,6 +114,8 @@ A list of typical task-tracker bugs (generated by Gemini, without sources, so us
 | [R-08](docs/findings/R-08.md) | The UI allowed 200 and 2000 characters where the server allowed 100 and 1000 | Client and server consistency |
 | [R-09](docs/findings/R-09.md) | A form submitted before the page script was ready sent the text in the URL (found through a flaky test) | Start-up race |
 | [R-10](docs/findings/R-10.md) | A slow PATCH still applied after access was revoked (found by the Codex review) | TOCTOU, CWE-367 |
+| [R-11](docs/findings/R-11.md) | Old failed logins re-locked the account at the exact 15-minute boundary (Codex review of stage 3) | Time boundary |
+| [R-12](docs/findings/R-12.md) | A JWT with `exp: 1e309` never expired (Codex review of stage 3) | Number overflow in JSON |
 
 Ideas not taken yet are kept in the [backlog](docs/backlog.ru.md): a kanban board with drag and drop, subtasks, recurring tasks, mentions and more.
 
@@ -130,9 +141,9 @@ npm run test:hunt    # bug-hunting mode
 npm run report       # opens the HTML report
 ```
 
-Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration.
+Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration. `JWT_SECRET` sets the token signing key (random on every start otherwise). `DEV_OUTBOX=1` serves password reset e-mails at `/api/dev/outbox`; the tests turn it on.
 
-> Never expose a server started with `BUGS` to a network. The first account registered with `ADMIN_EMAIL` becomes the administrator without email confirmation: fine for a local demo, not for production.
+> Never expose a server started with `BUGS` to a network. The first account registered with `ADMIN_EMAIL` becomes the administrator without email confirmation, and `DEV_OUTBOX=1` hands out reset links to anyone: fine for a local demo, not for production.
 
 ## Project layout
 

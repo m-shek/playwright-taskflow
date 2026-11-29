@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reset password · TaskFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header><span class="brand">TaskFlow</span></header>
+    <main>
+      <section class="card">
+        <h1>Reset password</h1>
+        <p class="alert" role="alert" id="error" hidden></p>
+        <p class="notice" role="status" id="notice" hidden></p>
+        <form id="forgot-form" novalidate>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" required />
+          </div>
+          <button type="submit" disabled data-enable-when-ready>Send reset link</button>
+        </form>
+        <p class="hint"><a href="/">Back to log in</a></p>
+      </section>
+    </main>
+    <script type="module">
+      import { api, showError, markReady } from '/api.js';
+
+      const form = document.getElementById('forgot-form');
+      const error = document.getElementById('error');
+      const notice = document.getElementById('notice');
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        showError(error, '');
+        showError(notice, '');
+        try {
+          // FR-19.1: the answer is the same whether or not the account exists.
+          const { message } = await api('POST', '/api/password-reset', Object.fromEntries(new FormData(form)));
+          showError(notice, message);
+          form.reset();
+        } catch (err) {
+          showError(error, err.message);
+        }
+      });
+      markReady();
+    </script>
+  </body>
+</html>

@@ -250,3 +250,10 @@ textarea {
   font-size: 0.8rem;
   color: var(--muted);
 }
+
+.notice {
+  color: var(--text);
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+  margin: 0 0 12px;
+}
