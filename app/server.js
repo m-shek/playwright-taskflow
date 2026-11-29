@@ -4,12 +4,13 @@
 
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bug, enabledBugs, CATALOG } from './bugs.js';
 import { db, rowToTask, rowToUser } from './db.js';
 import { checkLength, isBlank } from './public/text.js';
+import { checkAttachment, contentDisposition, createUploadDir, displayName, fetchImage, ImageError, sniff } from './files.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const PUBLIC_DIR = fileURLToPath(new URL('./public/', import.meta.url));
@@ -33,6 +34,14 @@ const RESET_TTL_MS = 30 * 60_000; // FR-19.2
 // It exposes reset links, so it exists only when DEV_OUTBOX=1.
 const DEV_OUTBOX = process.env.DEV_OUTBOX === '1';
 
+const ATTACHMENT_MAX_BYTES = 2_000_000; // FR-16.1
+const ATTACHMENTS_PER_TASK = 10;
+const AVATAR_MAX_BYTES = 1_000_000; // FR-13.3
+// The local test stand serves avatar images from loopback. Only this exact origin is exempt
+// from the public-address rule; it is meant for the test stand and never for production.
+const AVATAR_TEST_ORIGIN = process.env.AVATAR_TEST_ORIGIN ?? '';
+const UPLOAD_DIR = createUploadDir();
+
 // [SEC-10b] Hard-coded JWT signing key: anyone can mint tokens. A04:2025, API2:2023, CWE-321
 const JWT_KEY = bug('SEC-10b') ? 'secret' : process.env.JWT_SECRET || randomBytes(32).toString('hex');
 
@@ -51,7 +60,15 @@ function verifyPassword(password, user) {
 }
 
 function publicUser(u) {
-  const out = { id: u.id, username: u.username, email: u.email, displayName: u.displayName, role: u.role };
+  const hasAvatar = db.prepare('SELECT 1 FROM avatars WHERE user_id = ?').get(u.id);
+  const out = {
+    id: u.id,
+    username: u.username,
+    email: u.email,
+    displayName: u.displayName,
+    role: u.role,
+    avatar: hasAvatar ? `/api/users/${u.id}/avatar` : null,
+  };
   // [SEC-06] Excessive data exposure: credentials leak into every user response. API3:2023, CWE-200
   if (bug('SEC-06')) Object.assign(out, { hash: u.hash, salt: u.salt });
   return out;
@@ -67,18 +84,22 @@ const fail = (res, status, message, field) =>
 
 class PayloadTooLargeError extends Error {}
 
-async function readJson(req) {
+async function readRaw(req, limit) {
   const chunks = [];
   let bytes = 0;
   for await (const chunk of req) {
     bytes += chunk.length;
     // Drain an oversized request without retaining it. Throwing inside this
     // iterator destroys the request stream and can prevent the 413 response.
-    if (bytes > 100_000) chunks.length = 0;
+    if (bytes > limit) chunks.length = 0;
     else chunks.push(chunk);
   }
-  if (bytes > 100_000) throw new PayloadTooLargeError();
-  const raw = Buffer.concat(chunks).toString('utf8');
+  if (bytes > limit) throw new PayloadTooLargeError();
+  return Buffer.concat(chunks);
+}
+
+async function readJson(req) {
+  const raw = (await readRaw(req, 100_000)).toString('utf8');
   if (!raw) return {};
   const body = JSON.parse(raw);
   // Valid JSON that is not an object ("text", [], 42) is still a bad request.
@@ -273,6 +294,20 @@ function validateTaskInput(body, { partial }) {
 }
 
 const findTask = (id) => rowToTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(id));
+
+const publicAttachment = (row) => ({
+  id: row.id,
+  name: row.name,
+  type: row.type,
+  size: row.size,
+  uploaderId: row.uploader_id,
+  createdAt: row.created_at,
+});
+
+/** Removes a stored attachment file; a file that is already gone is fine. */
+async function removeStoredFile(storedName) {
+  await unlink(join(UPLOAD_DIR, storedName)).catch(() => {});
+}
 
 // ---------- sharing ----------
 
@@ -515,6 +550,7 @@ async function handleApi(req, res, url) {
   // Read the body before taking authorization/task snapshots. While a body is
   // arriving, another request may revoke access, block a user or delete a task.
   const needsBody = (method === 'PATCH' && (pathname === '/api/me' || /^\/api\/tasks\/[\w-]+$/.test(pathname))) ||
+    (method === 'PUT' && pathname === '/api/me/avatar') ||
     (method === 'POST' &&
       (pathname === '/api/tasks' || pathname === '/api/me/password' || /^\/api\/tasks\/[\w-]+\/(shares|comments)$/.test(pathname)));
   const body = needsBody ? await readJson(req) : undefined;
@@ -574,6 +610,52 @@ async function handleApi(req, res, url) {
       }
       return send(res, 200, { user: publicUser(findUserById(user.id)) });
     }
+  }
+
+  if (pathname === '/api/me/avatar') {
+    if (method === 'PUT') {
+      let image;
+      try {
+        // [SEC-07a] SSRF: the server fetches any address, including loopback and cloud metadata. A01:2025, API7:2023, CWE-918
+        image = await fetchImage(body.url, {
+          checkAddress: !bug('SEC-07a'),
+          trustedOrigin: AVATAR_TEST_ORIGIN,
+          maxBytes: AVATAR_MAX_BYTES,
+        });
+      } catch (err) {
+        if (err instanceof ImageError) return fail(res, 422, err.message, 'url');
+        throw err;
+      }
+      // [SEC-07b] The type is taken from the remote Content-Type header instead of the bytes. A08:2025, API10:2023, CWE-345
+      const declared = image.contentType.split(';')[0].trim().toLowerCase();
+      const type = bug('SEC-07b') ? declared : sniff(image.data);
+      if (type !== 'image/png' && type !== 'image/jpeg') return fail(res, 422, 'Avatar must be a PNG or JPEG image', 'url');
+      // The download took time: the session may have ended meanwhile (see R-10).
+      session = currentSession(req);
+      user = session?.user;
+      if (!user) return fail(res, 401, 'Authentication required');
+      db.prepare('INSERT INTO avatars (user_id, type, data) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET type = excluded.type, data = excluded.data')
+        .run(user.id, type, image.data);
+      return send(res, 200, { user: publicUser(user) });
+    }
+    if (method === 'DELETE') {
+      db.prepare('DELETE FROM avatars WHERE user_id = ?').run(user.id);
+      return send(res, 204);
+    }
+  }
+
+  const avatarRoute = pathname.match(/^\/api\/users\/([\w-]+)\/avatar$/);
+  if (method === 'GET' && avatarRoute) {
+    const avatar = db.prepare('SELECT type, data FROM avatars WHERE user_id = ?').get(avatarRoute[1]);
+    if (!avatar) return fail(res, 404, 'No avatar');
+    res.writeHead(200, {
+      'Content-Type': avatar.type,
+      'Content-Length': avatar.data.length,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, no-cache',
+    });
+    return res.end(Buffer.from(avatar.data));
   }
 
   if (pathname.startsWith('/api/admin/')) {
@@ -739,6 +821,107 @@ async function handleApi(req, res, url) {
     return fail(res, 404, 'Not found');
   }
 
+  const attachmentsRoute = pathname.match(/^\/api\/tasks\/([\w-]+)\/attachments(?:\/([\w-]+))?$/);
+  if (attachmentsRoute) {
+    let task = findTask(attachmentsRoute[1]);
+    let access = taskAccess(task, user);
+    if (!access) return fail(res, 404, 'Task not found');
+    const attachmentId = attachmentsRoute[2];
+
+    if (method === 'GET' && !attachmentId) {
+      const attachments = db
+        .prepare('SELECT * FROM attachments WHERE task_id = ? ORDER BY created_at, rowid')
+        .all(task.id)
+        .map(publicAttachment);
+      return send(res, 200, { attachments });
+    }
+
+    if (method === 'POST' && !attachmentId) {
+      if (access === 'viewer') return fail(res, 403, 'You can only view this task');
+      let name = null;
+      try {
+        name = decodeURIComponent(String(req.headers['x-filename'] ?? ''));
+      } catch {
+        // Broken percent-encoding: reported below as an invalid name.
+      }
+      if (!name || /[\u0000-\u001f\u007f]/.test(name) || checkLength(name, { max: 100 }))
+        return fail(res, 422, 'File name must be 1-100 characters without control characters', 'name');
+      const data = await readRaw(req, ATTACHMENT_MAX_BYTES);
+      // Session, access and the per-task limit, read fresh. Called after every await, because
+      // meanwhile the session may end, access may be revoked, the task may be deleted or a
+      // parallel upload may take the last free slot (see R-10).
+      const refusal = () => {
+        session = currentSession(req);
+        user = session?.user;
+        if (!user) return [401, 'Authentication required'];
+        task = findTask(task.id);
+        access = taskAccess(task, user);
+        if (!access) return [404, 'Task not found'];
+        if (access === 'viewer') return [403, 'You can only view this task'];
+        const count = db.prepare('SELECT count(*) AS n FROM attachments WHERE task_id = ?').get(task.id).n;
+        if (count >= ATTACHMENTS_PER_TASK) return [422, `A task can have at most ${ATTACHMENTS_PER_TASK} attachments`, 'file'];
+        return null;
+      };
+      const refusedAfterBody = refusal();
+      if (refusedAfterBody) return fail(res, ...refusedAfterBody);
+
+      if (data.length === 0) return fail(res, 422, 'File is empty', 'file');
+      // [SEC-08] Unrestricted upload: html and svg are accepted and the content is not checked. A06:2025, CWE-434
+      const checked = checkAttachment(name, data, { lax: bug('SEC-08') });
+      if (checked.error) return fail(res, 422, checked.error, 'file');
+
+      // FR-16.2: stored under a generated name; the client's name is only shown.
+      // [SEC-09] (see download) files are kept per task under the name the client sent.
+      const stored = bug('SEC-09') ? `${task.id}/${displayName(name)}` : randomUUID();
+      const path = join(UPLOAD_DIR, stored);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, data);
+      // Writing took time as well. Nothing awaits between this check and the INSERT, so the
+      // two are atomic: no 11th file from parallel uploads, no row for a deleted task.
+      const refusedAfterWrite = refusal();
+      if (refusedAfterWrite) {
+        await removeStoredFile(stored);
+        return fail(res, ...refusedAfterWrite);
+      }
+      const row = { id: randomUUID(), task_id: task.id, uploader_id: user.id, name, stored_name: stored, type: checked.type, size: data.length, created_at: new Date().toISOString() };
+      db.prepare(
+        'INSERT INTO attachments (id, task_id, uploader_id, name, stored_name, type, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(row.id, row.task_id, row.uploader_id, row.name, row.stored_name, row.type, row.size, row.created_at);
+      return send(res, 201, { attachment: publicAttachment(row) });
+    }
+
+    const row = attachmentId && db.prepare('SELECT * FROM attachments WHERE id = ? AND task_id = ?').get(attachmentId, task.id);
+    if (attachmentId && !row) return fail(res, 404, 'Attachment not found');
+
+    if (method === 'GET' && row) {
+      // [SEC-09] Path traversal: the file is located by the name the client sent. A01:2025, CWE-22
+      const path = bug('SEC-09') ? join(UPLOAD_DIR, task.id, row.name) : join(UPLOAD_DIR, row.stored_name);
+      let data;
+      try {
+        data = await readFile(path);
+      } catch {
+        return fail(res, 404, 'File not found');
+      }
+      // FR-16.3: always a download, never rendered by the browser.
+      const active = bug('SEC-08');
+      res.writeHead(200, {
+        'Content-Type': row.type,
+        'Content-Length': data.length,
+        'Content-Disposition': contentDisposition(row.name, { inline: active }),
+        ...(!active && { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }),
+      });
+      return res.end(data);
+    }
+
+    if (method === 'DELETE' && row) {
+      if (access === 'viewer') return fail(res, 403, 'You can only view this task');
+      db.prepare('DELETE FROM attachments WHERE id = ?').run(row.id);
+      await removeStoredFile(row.stored_name);
+      return send(res, 204);
+    }
+    return fail(res, 404, 'Not found');
+  }
+
   const match = pathname.match(/^\/api\/tasks\/([\w-]+)$/);
   if (match) {
     const task = findTask(match[1]);
@@ -759,7 +942,9 @@ async function handleApi(req, res, url) {
     }
     if (method === 'DELETE') {
       if (access !== 'owner') return fail(res, 403, 'Only the owner can delete this task');
+      const files = db.prepare('SELECT stored_name FROM attachments WHERE task_id = ?').all(task.id);
       db.prepare('DELETE FROM tasks WHERE id = ?').run(task.id);
+      await Promise.all(files.map((f) => removeStoredFile(f.stored_name)));
       forgetTaskAccess(task.id);
       return send(res, 204);
     }

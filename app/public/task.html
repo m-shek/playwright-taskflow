@@ -40,6 +40,21 @@
         <ul class="task-list" aria-label="People with access" id="share-list"></ul>
       </section>
 
+      <section class="card" id="attachments-card" hidden>
+        <h2>Attachments</h2>
+        <p class="hint" id="attachments-empty">No attachments yet</p>
+        <ul class="task-list" aria-label="Attachments" id="attachment-list"></ul>
+        <p class="alert" role="alert" id="attachment-error" hidden></p>
+        <form id="attachment-form" novalidate>
+          <div class="field">
+            <label for="attachment-file">File</label>
+            <input id="attachment-file" name="file" type="file" accept=".png,.jpg,.jpeg,.pdf,.txt" />
+            <span class="hint">png, jpg, pdf or txt, up to 2 MB</span>
+          </div>
+          <button type="submit" disabled data-enable-when-ready>Upload</button>
+        </form>
+      </section>
+
       <section class="card" id="comments-card" hidden>
         <h2>Comments</h2>
         <p class="hint" id="comments-empty">No comments yet</p>
@@ -83,6 +98,9 @@
         document.getElementById('task-access').textContent = `Your access: ${access}`;
         document.getElementById('task-card').hidden = false;
         document.getElementById('comments-card').hidden = false;
+        document.getElementById('attachments-card').hidden = false;
+        // Viewers may download; owners and editors also upload and delete (FR-16).
+        document.getElementById('attachment-form').hidden = access === 'viewer';
         document.getElementById('sharing-card').hidden = access !== 'owner';
       }
 
@@ -121,6 +139,82 @@
         document.getElementById('comment-list').replaceChildren(...items);
         document.getElementById('comments-empty').hidden = items.length > 0;
       }
+
+      const ATTACHMENT_MAX_BYTES = 2_000_000;
+      const attachmentsUrl = () => `/api/tasks/${encodeURIComponent(taskId)}/attachments`;
+      const formatSize = (bytes) => (bytes < 1000 ? `${bytes} B` : `${(bytes / 1000).toFixed(1)} KB`);
+
+      // Downloads need the Authorization header, so a plain link cannot be used.
+      async function downloadAttachment(attachment) {
+        const res = await fetch(`${attachmentsUrl()}/${attachment.id}`, { headers: { Authorization: `Bearer ${session.token}` } });
+        if (!res.ok) throw new Error(res.status === 404 ? 'File not found' : `Download failed: ${res.status}`);
+        const url = URL.createObjectURL(await res.blob());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = attachment.name.split(/[\\/]/).pop();
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      async function loadAttachments() {
+        const { attachments } = await api('GET', attachmentsUrl());
+        const error = document.getElementById('attachment-error');
+        const items = attachments.map((attachment) => {
+          const item = document.createElement('li');
+          item.setAttribute('data-testid', 'attachment');
+          const label = document.createElement('span');
+          label.className = 'title';
+          label.textContent = `${attachment.name} · ${formatSize(attachment.size)}`;
+          const download = document.createElement('button');
+          download.type = 'button';
+          download.className = 'secondary';
+          download.textContent = 'Download';
+          download.setAttribute('aria-label', `Download ${attachment.name}`);
+          download.addEventListener('click', () => downloadAttachment(attachment).catch((err) => showError(error, err.message)));
+          item.append(label, download);
+          if (access !== 'viewer') {
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'danger';
+            remove.textContent = 'Delete';
+            remove.setAttribute('aria-label', `Delete attachment ${attachment.name}`);
+            remove.addEventListener('click', async () => {
+              await api('DELETE', `${attachmentsUrl()}/${attachment.id}`);
+              await loadAttachments();
+            });
+            item.append(remove);
+          }
+          return item;
+        });
+        document.getElementById('attachment-list').replaceChildren(...items);
+        document.getElementById('attachments-empty').hidden = items.length > 0;
+      }
+
+      document.getElementById('attachment-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const error = document.getElementById('attachment-error');
+        showError(error, '');
+        const input = document.getElementById('attachment-file');
+        const file = input.files[0];
+        if (!file) return showError(error, 'Choose a file to upload');
+        if (file.size > ATTACHMENT_MAX_BYTES) return showError(error, 'File must be at most 2 MB');
+        try {
+          const res = await fetch(attachmentsUrl(), {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${session.token}`,
+              'Content-Type': file.type || 'application/octet-stream',
+              'X-Filename': encodeURIComponent(file.name),
+            },
+            body: file,
+          });
+          if (!res.ok) throw new Error((await res.json()).error?.message ?? `Upload failed: ${res.status}`);
+          input.value = '';
+          await loadAttachments();
+        } catch (err) {
+          showError(error, err.message);
+        }
+      });
 
       async function loadShares() {
         if (access !== 'owner') return;
@@ -196,7 +290,7 @@
       try {
         ({ user: me } = await api('GET', '/api/me'));
         await loadTask();
-        await Promise.all([loadComments(), loadShares()]);
+        await Promise.all([loadComments(), loadShares(), loadAttachments()]);
       } catch (err) {
         if (err.status === 401) {
           session.token = null;

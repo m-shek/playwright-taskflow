@@ -158,6 +158,44 @@ export class ApiClient {
     return this.request.delete(`/api/tasks/${id}`, { headers: this.headers() });
   }
 
+  setAvatar(url: unknown): Promise<APIResponse> {
+    return this.request.put('/api/me/avatar', { data: { url }, headers: this.headers() });
+  }
+
+  deleteAvatar(): Promise<APIResponse> {
+    return this.request.delete('/api/me/avatar', { headers: this.headers() });
+  }
+
+  avatar(userId: string): Promise<APIResponse> {
+    return this.request.get(`/api/users/${userId}/avatar`, { headers: this.headers() });
+  }
+
+  attachments(taskId: string): Promise<APIResponse> {
+    return this.request.get(`/api/tasks/${taskId}/attachments`, { headers: this.headers() });
+  }
+
+  /** Uploads raw bytes; the file name travels percent-encoded in X-Filename. */
+  upload(taskId: string, name: string, data: Buffer | string, contentType = 'application/octet-stream'): Promise<APIResponse> {
+    return this.request.post(`/api/tasks/${taskId}/attachments`, {
+      data: Buffer.isBuffer(data) ? data : Buffer.from(data),
+      headers: { ...this.headers(), 'Content-Type': contentType, 'X-Filename': encodeURIComponent(name) },
+    });
+  }
+
+  async attachment(taskId: string, name: string, data: Buffer | string): Promise<Attachment> {
+    const response = await this.upload(taskId, name, data);
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()).attachment;
+  }
+
+  download(taskId: string, attachmentId: string): Promise<APIResponse> {
+    return this.request.get(`/api/tasks/${taskId}/attachments/${attachmentId}`, { headers: this.headers() });
+  }
+
+  deleteAttachment(taskId: string, attachmentId: string): Promise<APIResponse> {
+    return this.request.delete(`/api/tasks/${taskId}/attachments/${attachmentId}`, { headers: this.headers() });
+  }
+
   logout(): Promise<APIResponse> {
     return this.request.post('/api/logout', { headers: this.headers() });
   }
@@ -189,6 +227,19 @@ export class ApiClient {
     return tokenFromLink(mail.link);
   }
 }
+
+export type Attachment = { id: string; name: string; type: string; size: number; uploaderId: string; createdAt: string };
+
+/** Minimal files whose first bytes carry the real type signature. */
+export const FILES = {
+  png: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+  jpg: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 0x20), Buffer.from([0xff, 0xd9])]),
+  pdf: Buffer.from('%PDF-1.4\n%âãÏÓ\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n', 'latin1'),
+  txt: Buffer.from('Meeting notes: ship on Friday. Привет 👋\n'),
+};
 
 export type ResetMail = { to: string; subject: string; link: string; sentAt: string; expiresAt: string };
 

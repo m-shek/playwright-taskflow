@@ -30,6 +30,10 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 | SEC-05a | Comments rendered as HTML (stored XSS) | A05:2025 · CWE-79 | [SEC-05a](tests/bugs/SEC-05a.spec.ts) |
 | SEC-05b | Search text rendered as HTML (reflected XSS) | A05:2025 · CWE-79 | [SEC-05b](tests/bugs/SEC-05b.spec.ts) |
 | SEC-06 | Responses expose password hash and salt | API3:2023 · CWE-200 | [SEC-06](tests/bugs/SEC-06.spec.ts) |
+| SEC-07a | Avatar fetch reaches internal addresses (SSRF) | A01:2025 · API7:2023 · CWE-918 | [SEC-07a](tests/bugs/SEC-07a.spec.ts) |
+| SEC-07b | Avatar type taken from the remote header | A08:2025 · API10:2023 · CWE-345 | [SEC-07b](tests/bugs/SEC-07b.spec.ts) |
+| SEC-08 | Attachments accept html/svg, served inline | A06:2025 · CWE-434 | [SEC-08](tests/bugs/SEC-08.spec.ts) |
+| SEC-09 | Download path built from the client file name | A01:2025 · CWE-22 | [SEC-09](tests/bugs/SEC-09.spec.ts) |
 | SEC-10a | JWT with `alg: none` accepted | A04:2025 · API2:2023 · CWE-347 | [SEC-10a](tests/bugs/SEC-10a.spec.ts) |
 | SEC-10b | JWT signing key hard-coded as `secret` | A04:2025 · API2:2023 · CWE-321 | [SEC-10b](tests/bugs/SEC-10b.spec.ts) |
 | SEC-10c | Password reset token reusable, never expires | A07:2025 · API2:2023 · CWE-640 | [SEC-10c](tests/bugs/SEC-10c.spec.ts) |
@@ -47,7 +51,7 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 
 **The hunt cannot go green by accident:** it never reuses a running server, checks that the server runs exactly the requested defects, runs without retries, and a meta-test requires one detector per catalogued defect. These guards came from the independent review.
 
-Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–3 (20 defects) are implemented. See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
+Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–4 (24 defects) are implemented. See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
 
 ## What is covered
 
@@ -58,20 +62,22 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: search and pages | 14 | Defaults, eight invalid parameters, page past the end, order, search with filters, `%` and `_` as literal text |
 | API: profile | 7 | Display name and username rules, case-insensitive conflicts, non-editable fields ignored |
 | API: sessions and passwords | 38 | JWT claims and lifetime, edited and foreign-algorithm tokens, malformed tokens, expiry on a server with a known key, login lock with Retry-After, lock per account, normalised e-mails, password change, one-time reset links, outbox only in development |
+| API: attachments | 39 | Four types round-trip byte for byte, download headers, non-ASCII names, type checked by content, size and count limits, bad names, viewer and editor rights, access re-checked after a slow upload, files on disk under generated names and removed with the task, parallel uploads cannot exceed the limit, a task deleted mid-upload leaves no files |
+| API: avatar by URL | 31 | PNG and JPEG from a local image stand, type from the bytes, 1 MB limit, redirects not followed, eleven internal addresses refused before connecting (loopback, IPv6, decimal and hex IPs, mapped IPv6, cloud metadata), bad schemes and credentials, a dropped connection and a byte-by-byte trickle end in 422 instead of a hang, a session that ends during the download stores nothing |
 | API: admin | 5 | User list with task counts, blocking revokes sessions and login, self-block refused |
 | API: sharing | 9 | Viewer and editor rights, role change, revocation, deleted tasks, unknown users, strangers |
 | API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
 | Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
-| UI | 32 | Auth, password reset, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| UI | 37 | Auth, password reset, attachments, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
 | Real findings | 34 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
 | Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
-| Bug detectors | 20 | One per planted defect (table above) |
+| Bug detectors | 24 | One per planted defect (table above) |
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-297 tests in total.
+376 tests in total.
 
 ## How it is built
 
@@ -96,6 +102,8 @@ These were not planted; the tests found them and each was reproduced before the 
 | One request with `Host: a b` | Independent review (Claude, fresh context) | The server process crashed | Parse the path without the Host header, inside the error handler |
 | `page=99999999999999999999` | Independent review | 500 (SQLite datatype mismatch) | Safe-integer validation, bound `LIMIT ? OFFSET ?` |
 | Usernames `Ärger` and `ärger` | Independent review | Both accepted | Unicode-aware comparison |
+| Avatar URL that drops the connection mid-image, or sends one byte per second | Independent review of stage 4 (Claude) | The API request never answered (idle timeout only, no listener for a dropped response) | Overall 5 s deadline and a check for an incomplete response |
+| Five parallel uploads for the last free slot; a task deleted while files are written | Independent review of stage 4 (Claude) | 15 attachments on a task with a limit of 10; 500 (foreign key) and orphan files | Limit, session and access re-checked with no await before the insert; the file is removed on refusal |
 | Pager on a one-page list | UI test (Claude) | Always visible: CSS `display: flex` overrode `hidden` | Global `[hidden] { display: none !important }` |
 
 ## Real defects found by probing bug classes
@@ -141,9 +149,9 @@ npm run test:hunt    # bug-hunting mode
 npm run report       # opens the HTML report
 ```
 
-Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration. `JWT_SECRET` sets the token signing key (random on every start otherwise). `DEV_OUTBOX=1` serves password reset e-mails at `/api/dev/outbox`; the tests turn it on.
+Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration. `JWT_SECRET` sets the token signing key (random on every start otherwise). `DEV_OUTBOX=1` serves password reset e-mails at `/api/dev/outbox`; the tests turn it on. `UPLOAD_DIR` sets where attachment files go (by default a per-run folder under `.data/`). The tests also start a local image stand (`scripts/image-stand.mjs`) and pass its origin in `AVATAR_TEST_ORIGIN`, the only loopback origin the avatar fetcher accepts.
 
-> Never expose a server started with `BUGS` to a network. The first account registered with `ADMIN_EMAIL` becomes the administrator without email confirmation, and `DEV_OUTBOX=1` hands out reset links to anyone: fine for a local demo, not for production.
+> Never expose a server started with `BUGS` to a network. The first account registered with `ADMIN_EMAIL` becomes the administrator without email confirmation, `DEV_OUTBOX=1` hands out reset links to anyone, and `AVATAR_TEST_ORIGIN` exempts one origin from the public-address rule: fine for a local demo, not for production.
 
 ## Project layout
 

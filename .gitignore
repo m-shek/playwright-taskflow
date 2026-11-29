@@ -9,3 +9,6 @@ node_modules/
 !.env.example
 # Working files of the Codex review
 /.review/
+
+# Attachment files written by local runs
+/.data/

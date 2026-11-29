@@ -62,6 +62,26 @@ db.exec(`
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS comments_task ON comments (task_id);
+
+  -- FR-16: the file itself is on disk under stored_name; name is the client's, for display only.
+  CREATE TABLE IF NOT EXISTS attachments (
+    id          TEXT PRIMARY KEY,
+    task_id     TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+    uploader_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
+    type        TEXT NOT NULL,
+    size        INTEGER NOT NULL,
+    created_at  TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS attachments_task ON attachments (task_id);
+
+  -- FR-13.3: avatars are small (at most 1 MB) and kept in the database.
+  CREATE TABLE IF NOT EXISTS avatars (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    type    TEXT NOT NULL,
+    data    BLOB NOT NULL
+  );
 `);
 
 export const rowToUser = (row) =>
