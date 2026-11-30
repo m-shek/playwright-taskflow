@@ -24,6 +24,11 @@ export const CATALOG = {
   'SEC-04': 'PATCH /api/me accepts the role field (A01:2025, API3:2023, CWE-915)',
   'SEC-06': 'User responses expose password hash and salt (API3:2023, CWE-200)',
   'SEC-19': 'pageSize is not limited (API4:2023, CWE-770)',
+  'SEC-14a': 'Failed logins are not written to the security log (A09:2025, CWE-778)',
+  'SEC-14b': 'The security log stores the login request with the password (A09:2025, CWE-532)',
+  'SEC-15': 'A 500 response reveals the stack trace and the SQL (A10:2025, API8:2023, CWE-209)',
+  'SEC-16': 'No CSP or X-Frame-Options, and CORS echoes any Origin with credentials (A02:2025, API8:2023, CWE-942, CWE-1021)',
+  'SEC-17': 'The retired /api/v0 still serves any task without an owner check (A01:2025, API9:2023, CWE-862)',
   'FN-01': 'Off-by-one page count hides the last page',
   'FN-02': 'Priority is sorted alphabetically',
   'FN-03': 'Overdue is decided by the UTC date, not by the user time zone',
@@ -32,6 +37,8 @@ export const CATALOG = {
   'FN-05': 'The 50-task limit can be passed with parallel requests (API6:2023, CWE-362)',
   'FN-06': 'Blocking a user does not end their sessions (A07:2025, CWE-613)',
   'FN-07': 'If-Match is ignored: a stale update silently overwrites (CWE-362)',
+  'FN-08': 'The share dialog does not keep focus inside and does not close with Esc (WCAG 2.1.2, 2.4.3)',
+  'FN-09': 'Task rows do not wrap: the list scrolls sideways at 375 px',
   'FN-10': 'Search is case-sensitive and ignores tags',
 };
 

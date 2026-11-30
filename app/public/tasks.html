@@ -215,6 +215,8 @@
 
         const title = document.createElement('span');
         title.className = 'title';
+        // [FN-09] The title, tags and dates are kept on one line: at 375 px the list scrolls sideways. UI-12
+        if (bugs.includes('FN-09')) title.style.whiteSpace = 'nowrap';
         const link = document.createElement('a');
         link.href = `/task.html?id=${encodeURIComponent(task.id)}`;
         link.textContent = task.title;

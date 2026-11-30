@@ -42,6 +42,11 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 | SEC-11b | Password reset reveals registered emails | A07:2025 · API2:2023 · CWE-204 | [SEC-11b](tests/bugs/SEC-11b.spec.ts) |
 | SEC-12 | CSV export does not neutralise formulas | A05:2025 · CWE-1236 | [SEC-12](tests/bugs/SEC-12.spec.ts) |
 | SEC-13 | Login follows `?next=` to another site | A01:2025 · CWE-601 | [SEC-13](tests/bugs/SEC-13.spec.ts) |
+| SEC-14a | Failed logins not written to the security log | A09:2025 · CWE-778 | [SEC-14a](tests/bugs/SEC-14a.spec.ts) |
+| SEC-14b | Security log stores the login password | A09:2025 · CWE-532 | [SEC-14b](tests/bugs/SEC-14b.spec.ts) |
+| SEC-15 | A 500 reveals the stack trace and SQL | A10:2025 · API8:2023 · CWE-209 | [SEC-15](tests/bugs/SEC-15.spec.ts) |
+| SEC-16 | No CSP or X-Frame-Options; CORS echoes any Origin | A02:2025 · API8:2023 · CWE-942, 1021 | [SEC-16](tests/bugs/SEC-16.spec.ts) |
+| SEC-17 | Retired `/api/v0` serves any task | A01:2025 · API9:2023 · CWE-862 | [SEC-17](tests/bugs/SEC-17.spec.ts) |
 | SEC-19 | `pageSize` not limited | API4:2023 · CWE-770 | [SEC-19](tests/bugs/SEC-19.spec.ts) |
 | FN-01 | Page count drops the last partial page | Boundary values | [FN-01](tests/bugs/FN-01.spec.ts) |
 | FN-02 | Priority sorted alphabetically | Comparison logic | [FN-02](tests/bugs/FN-02.spec.ts) |
@@ -51,13 +56,15 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 | FN-05 | Task limit passed with parallel requests | Race · API6:2023 · CWE-362 | [FN-05](tests/bugs/FN-05.spec.ts) |
 | FN-06 | Blocking does not end sessions | Session state · A07:2025 · CWE-613 | [FN-06](tests/bugs/FN-06.spec.ts) |
 | FN-07 | `If-Match` ignored: stale update overwrites | Lost update · CWE-362 | [FN-07](tests/bugs/FN-07.spec.ts) |
+| FN-08 | Share dialog loses focus, ignores Esc | Accessibility · WCAG 2.1.2, 2.4.3 | [FN-08](tests/bugs/FN-08.spec.ts) |
+| FN-09 | Task list scrolls sideways at 375 px | Responsive layout | [FN-09](tests/bugs/FN-09.spec.ts) |
 | FN-10 | Search case-sensitive, ignores tags | Partly met requirement | [FN-10](tests/bugs/FN-10.spec.ts) |
 
 **Isolation is verified:** with each defect switched on alone, exactly its own detector fails and all others pass. This check found two weak spots during development: the SEC-04 detector also depended on SEC-03, and SQL injection broke the search caption that the SEC-05b detector reads. Both were fixed.
 
 **The hunt cannot go green by accident:** it never reuses a running server, checks that the server runs exactly the requested defects, runs without retries, and a meta-test requires one detector per catalogued defect. These guards came from the independent review.
 
-Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–5 (30 defects) are implemented. See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
+Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–6 (37 defects) are implemented. See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
 
 ## What is covered
 
@@ -71,20 +78,22 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: attachments | 39 | Four types round-trip byte for byte, download headers, non-ASCII names, type checked by content, size and count limits, bad names, viewer and editor rights, access re-checked after a slow upload, files on disk under generated names and removed with the task, parallel uploads cannot exceed the limit, a task deleted mid-upload leaves no files |
 | API: avatar by URL | 31 | PNG and JPEG from a local image stand, type from the bytes, 1 MB limit, redirects not followed, eleven internal addresses refused before connecting (loopback, IPv6, decimal and hex IPs, mapped IPv6, cloud metadata), bad schemes and credentials, a dropped connection and a byte-by-byte trickle end in 422 instead of a hang, a session that ends during the download stores nothing |
 | API: due dates, summary, plan, versions | 45 | Calendar dates incl. leap years, sorting by due with undated last, completion percent rounding, overdue rules, "today" by parameter, profile or UTC, profile time zone, the 50-task limit, ETag and If-Match: current, outdated, future, malformed and parallel versions |
+| API: security log | 17 | Logins, failures with the reason, lock, logout, password change and reset, blocking, admin role, denied admin access; no passwords, tokens or reset links in the log; huge e-mails cut; admin-only, newest first, filters and validation |
+| API: errors, headers, CORS, v0 | 20 | A 500 gives only a message and an id, the details reach the server log under that id; CSP with the hash of each page's script; X-Frame-Options, nosniff, Referrer-Policy; CORS for the app's own origin only, look-alike origins refused; every `/api/v0` route is 410 |
 | API: admin | 5 | User list with task counts, blocking revokes sessions and login, self-block refused |
 | API: sharing | 9 | Viewer and editor rights, role change, revocation, deleted tasks, unknown users, strangers |
 | API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
 | Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
-| UI | 44 | Auth, password reset, attachments, due dates and summary, edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| UI | 50 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
 | Real findings | 34 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
 | Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
-| Bug detectors | 30 | One per planted defect (table above) |
+| Bug detectors | 37 | One per planted defect (table above) |
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-434 tests in total.
+484 tests in total.
 
 ## How it is built
 
@@ -156,9 +165,9 @@ npm run test:hunt    # bug-hunting mode
 npm run report       # opens the HTML report
 ```
 
-Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration. `JWT_SECRET` sets the token signing key (random on every start otherwise). `DEV_OUTBOX=1` serves password reset e-mails at `/api/dev/outbox`; the tests turn it on. `UPLOAD_DIR` sets where attachment files go (by default a per-run folder under `.data/`). The tests also start a local image stand (`scripts/image-stand.mjs`) and pass its origin in `AVATAR_TEST_ORIGIN`, the only loopback origin the avatar fetcher accepts.
+Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration. `JWT_SECRET` sets the token signing key (random on every start otherwise). `DEV_OUTBOX=1` serves password reset e-mails at `/api/dev/outbox`; `DEV_FAULTS=1` adds `/api/dev/fail`, which raises a database error on purpose; the tests turn both on. `UPLOAD_DIR` sets where attachment files go (by default a per-run folder under `.data/`). The tests also start a local image stand (`scripts/image-stand.mjs`) and pass its origin in `AVATAR_TEST_ORIGIN`, the only loopback origin the avatar fetcher accepts.
 
-> Never expose a server started with `BUGS` to a network. The first account registered with `ADMIN_EMAIL` becomes the administrator without email confirmation, `DEV_OUTBOX=1` hands out reset links to anyone, and `AVATAR_TEST_ORIGIN` exempts one origin from the public-address rule: fine for a local demo, not for production.
+> Never expose a server started with `BUGS` to a network. The first account registered with `ADMIN_EMAIL` becomes the administrator without email confirmation, `DEV_OUTBOX=1` hands out reset links to anyone, `DEV_FAULTS=1` lets anyone trigger errors, and `AVATAR_TEST_ORIGIN` exempts one origin from the public-address rule: fine for a local demo, not for production.
 
 ## Project layout
 

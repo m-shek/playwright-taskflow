@@ -34,6 +34,8 @@ const RESET_TTL_MS = 30 * 60_000; // FR-19.2
 // Password reset e-mails go to an in-memory outbox readable at GET /api/dev/outbox (FR-19.2).
 // It exposes reset links, so it exists only when DEV_OUTBOX=1.
 const DEV_OUTBOX = process.env.DEV_OUTBOX === '1';
+// GET /api/dev/fail raises a database error on purpose, so tests can check what a 500 reveals (FR-22.3).
+const DEV_FAULTS = process.env.DEV_FAULTS === '1';
 
 const FREE_PLAN_TASKS = 50; // FR-18.1
 const ATTACHMENT_MAX_BYTES = 2_000_000; // FR-16.1
@@ -187,6 +189,49 @@ function currentSession(req) {
   // [FN-06] Blocking does not end existing sessions. Session state, A07:2025, CWE-613
   return user && (!user.blocked || bug('FN-06')) ? { user, id: claims.jti } : null;
 }
+
+// ---------- security log (FR-22.1, FR-22.2) ----------
+
+export const AUDIT_TYPES = [
+  'login_succeeded',
+  'login_failed',
+  'login_locked',
+  'logout',
+  'password_changed',
+  'password_change_failed',
+  'password_reset_requested',
+  'password_reset',
+  'user_blocked',
+  'role_granted',
+  'admin_access_denied',
+];
+
+/**
+ * Writes one security event. Callers pass only known safe fields: never a password, a token
+ * or a request body. The e-mail is what the client typed, so it is cut to a sane length.
+ */
+function audit(type, req, { actorId = null, userId = null, email = null, details = {} } = {}) {
+  db.prepare('INSERT INTO audit_log (at, type, actor_id, user_id, email, ip, details) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    new Date().toISOString(),
+    type,
+    actorId,
+    userId,
+    email ? email.slice(0, 254) : null,
+    req.socket.remoteAddress ?? null,
+    JSON.stringify(details),
+  );
+}
+
+const auditRow = (row) => ({
+  id: row.id,
+  at: row.at,
+  type: row.type,
+  actorId: row.actor_id,
+  userId: row.user_id,
+  email: row.email,
+  ip: row.ip,
+  details: JSON.parse(row.details),
+});
 
 // ---------- passwords ----------
 
@@ -383,6 +428,22 @@ function parseListQuery(params) {
   };
 }
 
+const AUDIT_LIMIT = { default: 50, max: 200 };
+
+/** GET /api/admin/audit?type=&userId=&email=&limit= */
+function parseAuditQuery(params) {
+  const type = params.get('type');
+  if (type !== null && !AUDIT_TYPES.includes(type)) return { error: [`type must be one of: ${AUDIT_TYPES.join(', ')}`, 'type'] };
+  const userId = params.get('userId');
+  if (userId !== null && !/^[\w-]{1,64}$/.test(userId)) return { error: ['userId must be a user id', 'userId'] };
+  const email = params.get('email');
+  if (email !== null && (email.length === 0 || email.length > 254)) return { error: ['email must be 1-254 characters', 'email'] };
+  const raw = params.get('limit');
+  const limit = raw === null ? AUDIT_LIMIT.default : /^\d{1,4}$/.test(raw) ? Number(raw) : NaN;
+  if (!(limit >= 1 && limit <= AUDIT_LIMIT.max)) return { error: [`limit must be 1-${AUDIT_LIMIT.max}`, 'limit'] };
+  return { value: { type, userId, email: email === null ? null : normalizeEmail(email), limit } };
+}
+
 function listTasks(ownerId, query) {
   const where = ['owner_id = ?'];
   const params = [ownerId];
@@ -449,6 +510,20 @@ async function handleApi(req, res, url) {
   if (method === 'GET' && pathname === '/api/health')
     return send(res, 200, { status: 'ok', bugs: [...enabledBugs] });
 
+  // FR-23.1: the v0 API is retired. Old clients get 410, not a silent 404 or the old behaviour.
+  if (isRetiredApi(pathname) && !bug('SEC-17')) return gone(res);
+
+  if (method === 'GET' && pathname === '/api/dev/fail' && DEV_FAULTS) {
+    // Fault injection for tests: a query against a missing table, like schema drift after a bad deploy.
+    const sql = 'SELECT id, title FROM missing_table WHERE owner_id = ?';
+    try {
+      db.prepare(sql).get('nobody');
+    } catch (err) {
+      err.sql = sql; // kept for the server log only
+      throw err;
+    }
+  }
+
   if (method === 'POST' && pathname === '/api/users') {
     const body = await readJson(req);
     const username = validateUsername(body.username);
@@ -474,6 +549,8 @@ async function handleApi(req, res, url) {
       const field = /email/.test(err.message) ? 'email' : 'username';
       return fail(res, 409, field === 'email' ? 'Email is already registered' : 'Username is already taken', field);
     }
+    // FR-12.1 has no role change endpoint: the only way to become admin is ADMIN_EMAIL at sign-up.
+    if (role === 'admin') audit('role_granted', req, { userId: id, email, details: { role, reason: 'ADMIN_EMAIL' } });
     return send(res, 201, { user: publicUser(findUserById(id)) });
   }
 
@@ -484,9 +561,16 @@ async function handleApi(req, res, url) {
     const key = throttleKey(email, req);
     // [SEC-11a] No limit on login attempts: passwords can be guessed. A07:2025, API4:2023, CWE-307
     const throttled = !bug('SEC-11a');
+    // [SEC-14b] The whole login request, password included, is copied into the security log. A09:2025, CWE-532
+    const loginDetails = (details) => (bug('SEC-14b') ? { ...details, request: body } : details);
+    // [SEC-14a] Failed logins are not logged: password guessing leaves no trace. A09:2025, CWE-778
+    const auditFailure = (user, reason) => {
+      if (!bug('SEC-14a')) audit('login_failed', req, { userId: user?.id ?? null, email, details: loginDetails({ reason }) });
+    };
     // A locked pair is refused before the password is checked, so a correct guess reveals nothing.
     const wait = throttled ? lockedFor(key) : 0;
     if (wait > 0) {
+      audit('login_locked', req, { email, details: loginDetails({}) });
       return send(res, 429, { error: { message: 'Too many failed attempts. Try again later' } }, {
         'Retry-After': String(Math.ceil(wait / 1000)),
       });
@@ -494,10 +578,15 @@ async function handleApi(req, res, url) {
     const user = findUserByEmail(email);
     if (!user || !verifyPassword(password, user)) {
       if (throttled) recordLoginFailure(key);
+      auditFailure(user, user ? 'wrong_password' : 'unknown_email');
       return fail(res, 401, 'Invalid email or password');
     }
-    if (user.blocked) return fail(res, 403, 'Account is blocked');
+    if (user.blocked) {
+      auditFailure(user, 'blocked');
+      return fail(res, 403, 'Account is blocked');
+    }
     loginFailures.delete(key);
+    audit('login_succeeded', req, { userId: user.id, email, details: loginDetails({}) });
     return send(res, 200, { token: startSession(user), user: publicUser(user) });
   }
 
@@ -506,6 +595,7 @@ async function handleApi(req, res, url) {
     const email = normalizeEmail(body.email);
     if (!EMAIL_RE.test(email)) return fail(res, 422, 'Email is invalid', 'email');
     const user = findUserByEmail(email);
+    audit('password_reset_requested', req, { userId: user?.id ?? null, email, details: { known: Boolean(user) } });
     if (user) {
       const token = randomBytes(32).toString('base64url');
       // Only a hash is stored: a database leak does not hand out working links.
@@ -543,6 +633,7 @@ async function handleApi(req, res, url) {
     // Whoever knew the old password is signed out everywhere, and the login lock is lifted.
     db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(row.user_id);
     clearLoginFailures(findUserById(row.user_id).email);
+    audit('password_reset', req, { userId: row.user_id });
     return send(res, 204);
   }
 
@@ -572,19 +663,33 @@ async function handleApi(req, res, url) {
 
   if (method === 'POST' && pathname === '/api/logout') {
     db.prepare('DELETE FROM user_sessions WHERE id = ?').run(session.id);
+    audit('logout', req, { userId: user.id });
     return send(res, 204);
   }
 
   if (method === 'POST' && pathname === '/api/me/password') {
     const current = typeof body.currentPassword === 'string' ? body.currentPassword : '';
-    if (!verifyPassword(current, user)) return fail(res, 403, 'Current password is incorrect', 'currentPassword');
+    if (!verifyPassword(current, user)) {
+      // A stolen session guessing the password is worth a record.
+      audit('password_change_failed', req, { userId: user.id });
+      return fail(res, 403, 'Current password is incorrect', 'currentPassword');
+    }
     if (passwordError(body.newPassword)) return fail(res, 422, passwordError(body.newPassword), 'newPassword');
     setPassword(user.id, body.newPassword);
     // FR-13.2: every other session ends; the one that made the change stays signed in.
     // [SEC-10d] Changing the password leaves other sessions alive. A07:2025, API2:2023, CWE-613
-    if (!bug('SEC-10d')) db.prepare('DELETE FROM user_sessions WHERE user_id = ? AND id <> ?').run(user.id, session.id);
+    const ended = bug('SEC-10d') ? 0 : db.prepare('DELETE FROM user_sessions WHERE user_id = ? AND id <> ?').run(user.id, session.id).changes;
+    audit('password_changed', req, { userId: user.id, details: { sessionsEnded: Number(ended) } });
     return send(res, 204);
   }
+
+  // [SEC-17] The retired v0 API still answers, and it never checks the owner. A01:2025, API9:2023, CWE-862
+  const legacy = pathname.match(/^\/api\/v0\/tasks\/([\w-]+)$/);
+  if (method === 'GET' && legacy && bug('SEC-17')) {
+    const task = findTask(legacy[1]);
+    return task ? send(res, 200, { task }) : fail(res, 404, 'Task not found');
+  }
+  if (isRetiredApi(pathname)) return gone(res);
 
   if (pathname === '/api/me') {
     if (method === 'GET') return send(res, 200, { user: publicUser(user) });
@@ -675,7 +780,24 @@ async function handleApi(req, res, url) {
 
   if (pathname.startsWith('/api/admin/')) {
     // [SEC-03] Broken function level authorization: being logged in is enough. A01:2025, API5:2023, CWE-862
-    if (!bug('SEC-03') && user.role !== 'admin') return fail(res, 403, 'Admin role required');
+    if (!bug('SEC-03') && user.role !== 'admin') {
+      audit('admin_access_denied', req, { userId: user.id, details: { method, path: pathname.slice(0, 200) } });
+      return fail(res, 403, 'Admin role required');
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/audit') {
+      const query = parseAuditQuery(url.searchParams);
+      if (query.error) return fail(res, 422, ...query.error);
+      const { type, userId, email, limit } = query.value;
+      const rows = db
+        .prepare(
+          `SELECT * FROM audit_log
+           WHERE (?1 IS NULL OR type = ?1) AND (?2 IS NULL OR user_id = ?2 OR actor_id = ?2) AND (?3 IS NULL OR email = ?3)
+           ORDER BY id DESC LIMIT ?4`,
+        )
+        .all(type, userId, email, limit);
+      return send(res, 200, { events: rows.map(auditRow) });
+    }
 
     if (method === 'GET' && pathname === '/api/admin/users') {
       const rows = db
@@ -696,6 +818,7 @@ async function handleApi(req, res, url) {
       if (target.id === user.id) return fail(res, 422, 'You cannot block yourself');
       db.prepare('UPDATE users SET blocked = 1 WHERE id = ?').run(target.id);
       if (!bug('FN-06')) db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(target.id);
+      audit('user_blocked', req, { actorId: user.id, userId: target.id, email: target.email });
       return send(res, 204);
     }
   }
@@ -945,6 +1068,8 @@ async function handleApi(req, res, url) {
       }
       // FR-16.3: always a download, never rendered by the browser.
       const active = bug('SEC-08');
+      // The defect serves the file as a page of the app, without the protective headers.
+      if (active) for (const name of ['Content-Security-Policy', 'X-Content-Type-Options']) res.removeHeader(name);
       res.writeHead(200, {
         'Content-Type': row.type,
         'Content-Length': data.length,
@@ -1021,31 +1146,118 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 
+/**
+ * FR-22.4: pages may run only their own inline module script (allowed by hash) and files
+ * from this origin. Injected markup such as <img onerror> cannot run even if it gets in.
+ */
+function pagePolicy(html) {
+  const hashes = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
+    .filter(([, code]) => code.trim())
+    .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
+  return [
+    "default-src 'self'",
+    `script-src 'self' ${hashes.join(' ')}`.trim(),
+    "style-src 'self'",
+    "img-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
 async function serveStatic(res, pathname) {
   const file = pathname === '/' ? 'index.html' : pathname.slice(1);
   const full = normalize(join(PUBLIC_DIR, file));
   if (!full.startsWith(normalize(PUBLIC_DIR))) return fail(res, 403, 'Forbidden');
+  let data;
   try {
-    const data = await readFile(full);
-    res.writeHead(200, { 'Content-Type': MIME[extname(full)] ?? 'application/octet-stream' });
-    res.end(data);
+    data = await readFile(full);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
-    res.end('Not found');
+    return res.end('Not found');
   }
+  const type = MIME[extname(full)] ?? 'application/octet-stream';
+  if (type.startsWith('text/html') && res.hasHeader('Content-Security-Policy')) {
+    res.setHeader('Content-Security-Policy', pagePolicy(data.toString('utf8')));
+  }
+  res.writeHead(200, { 'Content-Type': type });
+  res.end(data);
+}
+
+// ---------- security headers and CORS (FR-22.4) ----------
+
+const CORS_METHODS = 'GET, POST, PUT, PATCH, DELETE';
+const CORS_HEADERS = 'Authorization, Content-Type, If-Match, X-Filename';
+
+/** The app's own origin as the browser sees it. Pages and API share it, so CORS is never needed for them. */
+const ownOrigin = (req) => `http://${req.headers.host}`;
+
+function securityHeaders(req, res) {
+  const origin = req.headers.origin;
+  // [SEC-16] Security misconfiguration: no CSP or X-Frame-Options, and CORS echoes any Origin
+  // together with credentials, so every site may read the API and frame the pages. A02:2025, API8:2023, CWE-942, CWE-1021
+  if (bug('SEC-16')) {
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    }
+    return;
+  }
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Vary', 'Origin');
+  // Only the app's own origin is allowed; any other Origin gets no CORS headers, so the browser
+  // keeps the response from the other site's script.
+  if (origin && origin === ownOrigin(req)) res.setHeader('Access-Control-Allow-Origin', origin);
+}
+
+/** Answers a CORS preflight. The headers above decide whether the origin is allowed. */
+function preflight(res) {
+  if (res.hasHeader('Access-Control-Allow-Origin')) {
+    res.setHeader('Access-Control-Allow-Methods', CORS_METHODS);
+    res.setHeader('Access-Control-Allow-Headers', CORS_HEADERS);
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  res.writeHead(204);
+  res.end();
+}
+
+// ---------- retired API (FR-23.1) ----------
+
+const isRetiredApi = (pathname) => pathname === '/api/v0' || pathname.startsWith('/api/v0/');
+const gone = (res) => fail(res, 410, 'API v0 has been retired. Use /api/tasks');
+
+// ---------- errors (FR-22.3) ----------
+
+/**
+ * The client gets a generic message and an id; the details go to the server log under the
+ * same id, so a support request can be matched to the cause without exposing it.
+ */
+function internalError(res, err) {
+  const id = randomUUID();
+  console.error(`Error ${id}:`, err, err?.sql ? `\nSQL: ${err.sql}` : '');
+  if (res.headersSent) return res.destroy();
+  // [SEC-15] The 500 response carries the stack trace, the SQL and file paths. A10:2025, API8:2023, CWE-209
+  if (bug('SEC-15')) return send(res, 500, { error: { message: String(err?.message), stack: err?.stack, query: err?.sql } });
+  send(res, 500, { error: { message: 'Internal server error', id } });
 }
 
 const server = createServer(async (req, res) => {
   try {
+    securityHeaders(req, res);
     // The Host header is client input: never use it to parse the path (a bad value crashed the server).
     const url = new URL(req.url, 'http://localhost');
+    if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) return preflight(res);
     if (url.pathname.startsWith('/api/')) await handleApi(req, res, url);
     else await serveStatic(res, url.pathname);
   } catch (err) {
     if (err instanceof PayloadTooLargeError) return fail(res, 413, 'Request body is too large');
     if (err instanceof SyntaxError) return fail(res, 400, 'Request body must be valid JSON');
-    console.error(err);
-    fail(res, 500, 'Internal server error');
+    internalError(res, err);
   }
 });
 
@@ -1056,5 +1268,6 @@ if (enabledBugs.size > 0) {
   for (const id of enabledBugs) console.warn(`  ${id}  ${CATALOG[id]}`);
 }
 if (DEV_OUTBOX) console.warn('WARNING: DEV_OUTBOX=1 serves password reset links at /api/dev/outbox. Development only.');
+if (DEV_FAULTS) console.warn('WARNING: DEV_FAULTS=1 serves /api/dev/fail, which raises an error on purpose. Development only.');
 // The real port, so PORT=0 (any free port) still prints a usable address.
 server.listen(PORT, host, () => console.log(`TaskFlow running at http://${host ?? 'localhost'}:${server.address().port}`));

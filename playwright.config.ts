@@ -53,12 +53,14 @@ export default defineConfig({
           url: `${baseURL}/api/health`,
           reuseExistingServer,
           // DEV_OUTBOX: tests read password reset e-mails from /api/dev/outbox.
+          // DEV_FAULTS: /api/dev/fail raises an error, so tests can check what a 500 reveals.
           // AVATAR_TEST_ORIGIN: the image stand is on loopback; only its exact origin is exempt.
           env: {
             PORT: String(APP_PORT),
             BUGS,
             ADMIN_EMAIL: ADMIN.email,
             DEV_OUTBOX: '1',
+            DEV_FAULTS: '1',
             AVATAR_TEST_ORIGIN: STAND_ORIGIN,
           },
         },

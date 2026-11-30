@@ -6,12 +6,14 @@ const SERVER = fileURLToPath(new URL('../app/server.js', import.meta.url));
 
 /**
  * Starts a private TaskFlow process on a free port, for tests that need a known
- * configuration (signing key, upload folder). Defects and the dev outbox are off
- * unless `env` turns them on.
+ * configuration (signing key, upload folder). Defects, the dev outbox and dev faults are off
+ * unless `env` turns them on. errorLog() is what the server wrote to stderr so far.
  */
-export async function startServer(env: Record<string, string> = {}): Promise<{ url: string; stop: () => Promise<void> }> {
+export async function startServer(
+  env: Record<string, string> = {},
+): Promise<{ url: string; stop: () => Promise<void>; errorLog: () => string }> {
   const child = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, BUGS: '', DEV_OUTBOX: '', JWT_SECRET: '', UPLOAD_DIR: '', ...env, PORT: '0' },
+    env: { ...process.env, BUGS: '', DEV_OUTBOX: '', DEV_FAULTS: '', JWT_SECRET: '', UPLOAD_DIR: '', ...env, PORT: '0' },
   });
   let stderr = '';
   child.stderr.on('data', (chunk) => (stderr += chunk));
@@ -26,6 +28,7 @@ export async function startServer(env: Record<string, string> = {}): Promise<{ u
   });
   return {
     url: `http://127.0.0.1:${port}`,
+    errorLog: () => stderr,
     stop: async () => {
       if (child.exitCode !== null) return;
       const exited = once(child, 'exit');

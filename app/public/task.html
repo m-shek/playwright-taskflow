@@ -22,22 +22,9 @@
 
       <section class="card" id="sharing-card" hidden>
         <h2>Sharing</h2>
-        <p class="alert" role="alert" id="share-error" hidden></p>
-        <form id="share-form" novalidate>
-          <div class="field">
-            <label for="share-username">Username</label>
-            <input id="share-username" name="username" autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="share-role">Access</label>
-            <select id="share-role" name="role">
-              <option value="viewer">Viewer</option>
-              <option value="editor">Editor</option>
-            </select>
-          </div>
-          <button type="submit" disabled data-enable-when-ready>Share</button>
-        </form>
+        <p class="hint" id="share-empty">Only you can see this task</p>
         <ul class="task-list" aria-label="People with access" id="share-list"></ul>
+        <button type="button" class="secondary" id="share-open" aria-haspopup="dialog" disabled data-enable-when-ready>Add people</button>
       </section>
 
       <section class="card" id="attachments-card" hidden>
@@ -71,10 +58,34 @@
         </form>
       </section>
     </main>
+
+    <dialog id="share-dialog" aria-labelledby="share-dialog-title">
+      <h2 id="share-dialog-title">Share this task</h2>
+      <p class="alert" role="alert" id="share-error" hidden></p>
+      <form id="share-form" novalidate>
+        <div class="field">
+          <label for="share-username">Username</label>
+          <input id="share-username" name="username" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="share-role">Access</label>
+          <select id="share-role" name="role">
+            <option value="viewer">Viewer</option>
+            <option value="editor">Editor</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button type="button" class="secondary" id="share-cancel">Cancel</button>
+          <button type="submit" disabled data-enable-when-ready>Share</button>
+        </div>
+      </form>
+    </dialog>
+
     <script type="module">
       import { api, session, showError, enabledBugs, markReady } from '/api.js';
       import { renderMarkup, renderMarkupUnsafe } from '/markup.js';
       import { countChars, checkLength } from '/text.js';
+      import { modal } from '/modal.js';
 
       // R-06: remember where the visitor wanted to go; the login page returns here.
       const toLogin = () => location.replace(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
@@ -238,7 +249,18 @@
           return item;
         });
         document.getElementById('share-list').replaceChildren(...items);
+        document.getElementById('share-empty').hidden = items.length > 0;
       }
+
+      // UI-11: sharing happens in a modal dialog.
+      // [FN-08] The dialog is not modal: focus leaves it, Esc does nothing, focus is not returned. WCAG 2.1.2, 2.4.3
+      const shareOpener = document.getElementById('share-open');
+      const shareDialog = modal(document.getElementById('share-dialog'), shareOpener, { broken: bugs.includes('FN-08') });
+      shareOpener.addEventListener('click', () => {
+        showError(document.getElementById('share-error'), '');
+        shareDialog.open();
+      });
+      document.getElementById('share-cancel').addEventListener('click', () => shareDialog.close());
 
       // R-08: the same visible-character count as the server.
       const commentField = document.getElementById('comment-body');
@@ -280,6 +302,7 @@
         try {
           await api('POST', `/api/tasks/${encodeURIComponent(taskId)}/shares`, data);
           form.reset();
+          shareDialog.close();
           await loadShares();
         } catch (err) {
           showError(error, err.message);

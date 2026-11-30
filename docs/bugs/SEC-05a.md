@@ -7,6 +7,8 @@
 | Включение | `BUGS=SEC-05a npm start` |
 | Автотест | [tests/bugs/SEC-05a.spec.ts](../../tests/bugs/SEC-05a.spec.ts) |
 
+> С этапа 6 страницы защищает CSP (FR-22.4). С одним `SEC-05a` разметка попадает в страницу (детектор ловит именно это), но обработчик `onerror` блокируется. Чтобы увидеть выполнение скрипта, включите и SEC-16: `BUGS=SEC-05a,SEC-16 npm start`.
+
 ## Шаги
 
 1. Создать задачу и комментарий: `<img src=x onerror=alert(document.domain)>`.

@@ -85,6 +85,20 @@ db.exec(`
     type    TEXT NOT NULL,
     data    BLOB NOT NULL
   );
+
+  -- FR-22.1: security events. No foreign keys: the record outlives what it describes.
+  -- FR-22.2: "details" holds only known safe fields, never a password or a token.
+  CREATE TABLE IF NOT EXISTS audit_log (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    at       TEXT NOT NULL,
+    type     TEXT NOT NULL,
+    actor_id TEXT,
+    user_id  TEXT,
+    email    TEXT,
+    ip       TEXT,
+    details  TEXT NOT NULL DEFAULT '{}'
+  );
+  CREATE INDEX IF NOT EXISTS audit_log_type ON audit_log (type);
 `);
 
 export const rowToUser = (row) =>

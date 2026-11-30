@@ -19,6 +19,20 @@ export type TaskInput = { title: string; tags?: string[]; priority?: Task['prior
 
 export type Stats = { total: number; done: number; overdue: number; percent: number; today: string; timeZone: string; limit: number };
 
+/** One security log record (FR-22.1). */
+export type AuditEvent = {
+  id: number;
+  at: string;
+  type: string;
+  actorId: string | null;
+  userId: string | null;
+  email: string | null;
+  ip: string | null;
+  details: Record<string, unknown>;
+};
+
+export type AuditQuery = { type?: string; userId?: string; email?: string; limit?: number | string };
+
 export type TaskPage = { tasks: Task[]; total: number; page: number; pageSize: number; pages: number };
 
 export type ListQuery = {
@@ -114,6 +128,18 @@ export class ApiClient {
 
   blockUser(id: string): Promise<APIResponse> {
     return this.request.post(`/api/admin/users/${id}/block`, { headers: this.headers() });
+  }
+
+  auditResponse(query: AuditQuery = {}): Promise<APIResponse> {
+    const params = Object.fromEntries(Object.entries(query).map(([k, v]) => [k, String(v)]));
+    return this.request.get('/api/admin/audit', { params, headers: this.headers() });
+  }
+
+  /** Security log records, newest first. */
+  async audit(query: AuditQuery = {}): Promise<AuditEvent[]> {
+    const response = await this.auditResponse(query);
+    expect(response.status(), await response.text()).toBe(200);
+    return (await response.json()).events;
   }
 
   async myId(): Promise<string> {

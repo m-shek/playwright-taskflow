@@ -21,9 +21,12 @@ test.describe('Collaboration', () => {
     await signIn(page, owner.api.authToken!);
 
     await page.goto(`/task.html?id=${task.id}`);
-    await page.getByRole('textbox', { name: 'Username' }).fill(viewerUser.username);
-    await page.getByRole('combobox', { name: 'Access' }).selectOption('Viewer');
-    await page.getByRole('button', { name: 'Share' }).click();
+    await page.getByRole('button', { name: 'Add people' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share this task' });
+    await dialog.getByRole('textbox', { name: 'Username' }).fill(viewerUser.username);
+    await dialog.getByRole('combobox', { name: 'Access' }).selectOption('Viewer');
+    await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+    await expect(dialog).toBeHidden();
     await expect(page.getByRole('list', { name: 'People with access' })).toContainText(`${viewerUser.username} · viewer`);
 
     const viewerContext = await browser.newContext();
