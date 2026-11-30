@@ -15,6 +15,11 @@
       </span>
     </header>
     <main>
+      <section class="card" aria-labelledby="summary-title">
+        <h2 id="summary-title">Summary</h2>
+        <p class="summary" id="stats" data-testid="stats" aria-live="polite"></p>
+      </section>
+
       <section class="card">
         <h2>New task</h2>
         <p class="alert" role="alert" id="error" hidden></p>
@@ -37,6 +42,10 @@
               <option value="high">High</option>
             </select>
           </div>
+          <div class="field">
+            <label for="due">Due date</label>
+            <input id="due" name="due" type="date" />
+          </div>
           <button type="submit" disabled data-enable-when-ready>Add task</button>
         </form>
       </section>
@@ -50,6 +59,7 @@
           <button type="button" class="secondary" id="export">Export CSV</button>
         </form>
         <p class="hint" id="search-info" hidden></p>
+        <p class="alert" role="alert" id="list-error" hidden></p>
         <div class="filters" role="group" aria-label="Filter tasks">
           <button type="button" class="secondary" data-filter="all" aria-pressed="true">All</button>
           <button type="button" class="secondary" data-filter="open" aria-pressed="false">Open</button>
@@ -83,6 +93,7 @@
     <script type="module">
       import { api, session, showError, enabledBugs, markReady } from '/api.js';
       import { countChars, checkLength } from '/text.js';
+      import { isOverdue, todayIn } from '/dates.js';
 
       if (!session.token) location.replace('/');
 
@@ -98,7 +109,12 @@
       const list = document.getElementById('task-list');
       const empty = document.getElementById('empty');
       const pager = document.getElementById('pager');
-      const PAGE_SIZE = 50;
+      const PAGE_SIZE = 20;
+      const listError = document.getElementById('list-error');
+      // FR-17.2: the profile time zone, otherwise the browser's.
+      let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      // [FN-03] "Today" is taken from the UTC date instead of the user's time zone. Dates and time zones
+      const today = () => (bugs.includes('FN-03') ? new Date().toISOString().slice(0, 10) : todayIn(timeZone));
       let filter = ['open', 'done'].includes(initial.get('status')) ? initial.get('status') : 'all';
       const initialPage = initial.get('page') ?? '';
       let page = /^[1-9]\d*$/.test(initialPage) && Number.isSafeInteger(Number(initialPage)) &&
@@ -166,6 +182,7 @@
       async function loadUser() {
         try {
           const { user } = await api('GET', '/api/me');
+          if (user.timeZone) timeZone = user.timeZone;
           document.getElementById('current-user').textContent =
             `Signed in as ${user.displayName || user.username}`;
         } catch (err) {
@@ -186,7 +203,13 @@
         checkbox.checked = task.done;
         checkbox.setAttribute('aria-label', `Mark "${task.title}" as done`);
         checkbox.addEventListener('change', async () => {
-          await api('PATCH', `/api/tasks/${task.id}`, { done: checkbox.checked });
+          showError(listError, '');
+          try {
+            // The version this list showed: a change made elsewhere meanwhile is not overwritten.
+            await api('PATCH', `/api/tasks/${task.id}`, { done: checkbox.checked }, { 'If-Match': `"${task.version}"` });
+          } catch (err) {
+            showError(listError, err.status === 409 ? 'This task was changed elsewhere. The list has been refreshed.' : err.message);
+          }
           await loadTasks();
         });
 
@@ -201,6 +224,19 @@
           chip.className = 'tag';
           chip.textContent = tag;
           title.append(chip);
+        }
+
+        if (task.due) {
+          const due = document.createElement('span');
+          due.className = 'due';
+          due.textContent = `Due ${task.due}`;
+          title.append(due);
+          if (isOverdue(task, today())) {
+            const badge = document.createElement('span');
+            badge.className = 'overdue';
+            badge.textContent = 'Overdue';
+            title.append(badge);
+          }
         }
 
         const priority = document.createElement('span');
@@ -241,6 +277,14 @@
         document.getElementById('page-info').textContent = `Page ${page} of ${pages}`;
         document.getElementById('prev-page').disabled = page <= 1;
         document.getElementById('next-page').disabled = page >= pages;
+        await loadStats();
+      }
+
+      // FR-17.3: the summary counts every task, not only the page or filter shown.
+      async function loadStats() {
+        const stats = await api('GET', `/api/stats?${new URLSearchParams({ timeZone })}`);
+        document.getElementById('stats').textContent =
+          `${stats.total} tasks · ${stats.done} done · ${stats.overdue} overdue · ${stats.percent}% complete`;
       }
 
       function renderSearchInfo() {
@@ -314,7 +358,7 @@
           .map((t) => t.trim())
           .filter(Boolean);
         try {
-          await api('POST', '/api/tasks', { title: data.title, tags, priority: data.priority });
+          await api('POST', '/api/tasks', { title: data.title, tags, priority: data.priority, ...(data.due && { due: data.due }) });
           form.reset();
           updateTitleCounter();
           updateTagsCounter();

@@ -38,7 +38,7 @@ test.describe('Tasks API: CRUD', () => {
     expect((await response.json()).task).toMatchObject({ id: task.id, title: newTitle, done: true });
     const saved = await api.getTask(task.id);
     expect(saved.status()).toBe(200);
-    expect((await saved.json()).task).toEqual({ ...task, title: newTitle, done: true });
+    expect((await saved.json()).task).toEqual({ ...task, title: newTitle, done: true, version: task.version + 1 });
   });
 
   test('deletes a task', async ({ freshUser: { api } }) => {
@@ -66,7 +66,7 @@ test.describe('Tasks API: CRUD', () => {
     const done = await api.listTasks('done');
     expect(done.status()).toBe(200);
     expect((await done.json()).tasks).toEqual(
-      [third, second, first].map((task) => ({ ...task, done: true })),
+      [third, second, first].map((task) => ({ ...task, done: true, version: task.version + 1 })),
     );
   });
 });
@@ -150,8 +150,8 @@ test.describe('Tasks API: PATCH validation and persistence', () => {
     const response = await api.updateTask(task.id, changes);
 
     expect(response.status()).toBe(200);
-    expect((await response.json()).task).toEqual({ ...task, ...changes });
-    expect((await (await api.getTask(task.id)).json()).task).toEqual({ ...task, ...changes });
+    expect((await response.json()).task).toEqual({ ...task, ...changes, version: task.version + 1 });
+    expect((await (await api.getTask(task.id)).json()).task).toEqual({ ...task, ...changes, version: task.version + 1 });
   });
 
   test('normalises updated title and tags, then clears tags', async ({ freshUser: { api } }) => {
@@ -160,18 +160,19 @@ test.describe('Tasks API: PATCH validation and persistence', () => {
 
     const response = await api.updateTask(task.id, { title: ` ${title} `, tags: [' QA ', '', 'Work', ' '] });
 
-    const expected = { ...task, title, tags: ['qa', 'work'] };
+    const expected = { ...task, title, tags: ['qa', 'work'], version: task.version + 1 };
     expect(response.status()).toBe(200);
     expect((await response.json()).task).toEqual(expected);
     expect((await (await api.getTask(task.id)).json()).task).toEqual(expected);
 
     const cleared = await api.updateTask(task.id, { tags: [] });
     expect(cleared.status()).toBe(200);
-    expect((await cleared.json()).task).toEqual({ ...expected, tags: [] });
-    expect((await (await api.getTask(task.id)).json()).task).toEqual({ ...expected, tags: [] });
+    const clearedTask = { ...expected, tags: [], version: expected.version + 1 };
+    expect((await cleared.json()).task).toEqual(clearedTask);
+    expect((await (await api.getTask(task.id)).json()).task).toEqual(clearedTask);
   });
 
-  test('an empty PATCH leaves the task unchanged', async ({ freshUser: { api } }) => {
+  test('an empty PATCH leaves the task and its version unchanged', async ({ freshUser: { api } }) => {
     const task = await api.task({ title: uniqueTitle(), tags: ['qa'], priority: 'high' });
 
     const response = await api.updateTask(task.id, {});

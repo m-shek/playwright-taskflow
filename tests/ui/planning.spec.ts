@@ -1,0 +1,97 @@
+import { test, expect } from '../../playwright-utils/fixtures';
+import { uniqueTitle } from '../../playwright-utils/test-data';
+
+// Stage 5 in the browser: due dates, the overdue badge, the summary and edit conflicts.
+test.use({ storageState: { cookies: [], origins: [] } });
+
+test('a task created with a due date shows it, and a past date is marked overdue', async ({ page, freshUser: { api }, signIn }) => {
+  await signIn(page, api.authToken!);
+  await page.goto('/tasks.html');
+  const late = uniqueTitle('Late report');
+
+  await page.getByLabel('Title').fill(late);
+  await page.getByLabel('Due date').fill('2000-01-01');
+  await page.getByRole('button', { name: 'Add task' }).click();
+
+  const row = page.getByTestId('task-item').filter({ hasText: late });
+  await expect(row).toContainText('Due 2000-01-01');
+  await expect(row).toContainText('Overdue');
+  expect((await api.taskPage()).tasks[0].due).toBe('2000-01-01');
+});
+
+test('a done task is not marked overdue, and a task without a date shows no date', async ({ page, freshUser: { api }, signIn }) => {
+  const finished = await api.task({ title: uniqueTitle('Finished'), due: '2000-01-01' });
+  await api.updateTask(finished.id, { done: true });
+  const undated = await api.task({ title: uniqueTitle('Undated') });
+  await signIn(page, api.authToken!);
+
+  await page.goto('/tasks.html');
+
+  const row = (title: string) => page.getByTestId('task-item').filter({ hasText: title });
+  await expect(row(finished.title)).toContainText('Due 2000-01-01');
+  await expect(row(finished.title)).not.toContainText('Overdue');
+  await expect(row(undated.title)).not.toContainText('Due');
+});
+
+test('the summary follows changes made in the list', async ({ page, freshUser: { api }, signIn }) => {
+  const first = await api.task({ title: uniqueTitle('First'), due: '2000-01-01' });
+  await api.task({ title: uniqueTitle('Second') });
+  await api.task({ title: uniqueTitle('Third') });
+  await signIn(page, api.authToken!);
+  await page.goto('/tasks.html');
+  const stats = page.getByTestId('stats');
+  await expect(stats).toHaveText('3 tasks · 0 done · 1 overdue · 0% complete');
+
+  await page.getByRole('checkbox', { name: `Mark "${first.title}" as done` }).check();
+
+  await expect(stats).toHaveText('3 tasks · 1 done · 0 overdue · 33% complete');
+});
+
+test('the summary counts all tasks, not only the filtered list', async ({ page, freshUser: { api }, signIn }) => {
+  const done = await api.task({ title: uniqueTitle('Done') });
+  await api.updateTask(done.id, { done: true });
+  await api.task({ title: uniqueTitle('Open') });
+  await signIn(page, api.authToken!);
+
+  await page.goto('/tasks.html?status=open');
+
+  await expect(page.getByTestId('task-item')).toHaveCount(1);
+  await expect(page.getByTestId('stats')).toHaveText('2 tasks · 1 done · 0 overdue · 50% complete');
+});
+
+test('a change made in another tab is not overwritten: the list says so and refreshes', async ({
+  page,
+  freshUser: { api },
+  signIn,
+}) => {
+  const task = await api.task({ title: uniqueTitle('Contested') });
+  await signIn(page, api.authToken!);
+  await page.goto('/tasks.html');
+  const checkbox = page.getByRole('checkbox', { name: `Mark "${task.title}" as done` });
+  await expect(checkbox).not.toBeChecked();
+
+  // Meanwhile the same task is renamed elsewhere: the open list now shows an old version.
+  const renamed = uniqueTitle('Renamed elsewhere');
+  expect((await api.updateTaskAt(task.id, 1, { title: renamed })).status()).toBe(200);
+  // click, not check: the refreshed list leaves the box unticked, which check() would treat as a failure.
+  await checkbox.click();
+
+  await expect(page.getByRole('alert')).toHaveText('This task was changed elsewhere. The list has been refreshed.');
+  const row = page.getByTestId('task-item').filter({ hasText: renamed });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('checkbox')).not.toBeChecked();
+  expect((await (await api.getTask(task.id)).json()).task).toMatchObject({ title: renamed, done: false });
+});
+
+test('the free plan message is shown when the 51st task is added', async ({ page, freshUser: { api }, signIn }) => {
+  for (let i = 0; i < 50; i++) await api.task({ title: uniqueTitle(`Task ${i}`) });
+  await signIn(page, api.authToken!);
+  await page.goto('/tasks.html');
+  await expect(page.getByTestId('stats')).toHaveText('50 tasks · 0 done · 0 overdue · 0% complete');
+
+  await page.getByLabel('Title').fill(uniqueTitle('One too many'));
+  await page.getByRole('button', { name: 'Add task' }).click();
+
+  await expect(page.getByRole('alert').first()).toHaveText('The free plan allows up to 50 tasks. Delete a task to add a new one');
+  await expect(page.getByTestId('stats')).toHaveText('50 tasks · 0 done · 0 overdue · 0% complete');
+});

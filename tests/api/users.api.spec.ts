@@ -18,6 +18,7 @@ test.describe('Users API: registration', () => {
       email: user.email,
       displayName: '',
       role: 'user',
+      timeZone: null,
       avatar: null,
     });
     expect(JSON.stringify(body)).not.toContain(user.password);

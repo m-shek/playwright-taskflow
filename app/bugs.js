@@ -26,6 +26,12 @@ export const CATALOG = {
   'SEC-19': 'pageSize is not limited (API4:2023, CWE-770)',
   'FN-01': 'Off-by-one page count hides the last page',
   'FN-02': 'Priority is sorted alphabetically',
+  'FN-03': 'Overdue is decided by the UTC date, not by the user time zone',
+  'FN-04a': 'Completion percent for zero tasks is NaN (sent as null)',
+  'FN-04b': 'Completion percent is rounded down (2 of 3 = 66%)',
+  'FN-05': 'The 50-task limit can be passed with parallel requests (API6:2023, CWE-362)',
+  'FN-06': 'Blocking a user does not end their sessions (A07:2025, CWE-613)',
+  'FN-07': 'If-Match is ignored: a stale update silently overwrites (CWE-362)',
   'FN-10': 'Search is case-sensitive and ignores tags',
 };
 

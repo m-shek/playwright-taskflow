@@ -15,6 +15,7 @@ db.exec(`
     display_name TEXT NOT NULL DEFAULT '',
     role         TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
     blocked      INTEGER NOT NULL DEFAULT 0,
+    time_zone    TEXT,
     hash         TEXT NOT NULL,
     salt         TEXT NOT NULL
   );
@@ -43,6 +44,8 @@ db.exec(`
     tags       TEXT NOT NULL DEFAULT '[]',
     priority   TEXT NOT NULL DEFAULT 'medium',
     done       INTEGER NOT NULL DEFAULT 0,
+    due        TEXT,
+    version    INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS tasks_owner ON tasks (owner_id);
@@ -92,6 +95,7 @@ export const rowToUser = (row) =>
     displayName: row.display_name,
     role: row.role,
     blocked: row.blocked === 1,
+    timeZone: row.time_zone ?? null,
     hash: row.hash,
     salt: row.salt,
   };
@@ -104,5 +108,7 @@ export const rowToTask = (row) =>
     tags: JSON.parse(row.tags),
     priority: row.priority,
     done: row.done === 1,
+    due: row.due ?? null,
+    version: row.version,
     createdAt: row.created_at,
   };

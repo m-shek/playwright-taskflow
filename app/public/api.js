@@ -12,8 +12,8 @@ export const session = {
   },
 };
 
-export async function api(method, path, body) {
-  const headers = { 'Content-Type': 'application/json' };
+export async function api(method, path, body, extraHeaders = {}) {
+  const headers = { 'Content-Type': 'application/json', ...extraHeaders };
   if (session.token) headers.Authorization = `Bearer ${session.token}`;
   const res = await fetch(path, {
     method,

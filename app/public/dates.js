@@ -1,0 +1,30 @@
+// Date rules shared by the server and the browser (FR-17), like text.js for text.
+// A due date is a calendar date without time: "YYYY-MM-DD".
+
+/** True for a real calendar date in YYYY-MM-DD form (no 2026-02-30). */
+export function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/** True for an IANA time zone the runtime knows, such as "Asia/Almaty". */
+export function isTimeZone(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Today's date (YYYY-MM-DD) in the given time zone. */
+export function todayIn(timeZone, now = Date.now()) {
+  // en-CA formats dates as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** FR-17.2: overdue when open and due before today; a task due today is not overdue. */
+export const isOverdue = (task, today) => !task.done && Boolean(task.due) && task.due < today;

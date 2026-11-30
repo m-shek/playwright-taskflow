@@ -20,6 +20,7 @@ test.describe('Admin API', () => {
       email: freshUser.user.email,
       displayName: '',
       role: 'user',
+      timeZone: null,
       avatar: null,
       blocked: false,
       taskCount: 2,

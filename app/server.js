@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { bug, enabledBugs, CATALOG } from './bugs.js';
 import { db, rowToTask, rowToUser } from './db.js';
 import { checkLength, isBlank } from './public/text.js';
+import { isCalendarDate, isOverdue, isTimeZone, todayIn } from './public/dates.js';
 import { checkAttachment, contentDisposition, createUploadDir, displayName, fetchImage, ImageError, sniff } from './files.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
@@ -34,6 +35,7 @@ const RESET_TTL_MS = 30 * 60_000; // FR-19.2
 // It exposes reset links, so it exists only when DEV_OUTBOX=1.
 const DEV_OUTBOX = process.env.DEV_OUTBOX === '1';
 
+const FREE_PLAN_TASKS = 50; // FR-18.1
 const ATTACHMENT_MAX_BYTES = 2_000_000; // FR-16.1
 const ATTACHMENTS_PER_TASK = 10;
 const AVATAR_MAX_BYTES = 1_000_000; // FR-13.3
@@ -67,6 +69,7 @@ function publicUser(u) {
     email: u.email,
     displayName: u.displayName,
     role: u.role,
+    timeZone: u.timeZone ?? null,
     avatar: hasAvatar ? `/api/users/${u.id}/avatar` : null,
   };
   // [SEC-06] Excessive data exposure: credentials leak into every user response. API3:2023, CWE-200
@@ -181,7 +184,8 @@ function currentSession(req) {
   if (!claims) return null;
   if (!db.prepare('SELECT 1 FROM user_sessions WHERE id = ?').get(claims.jti)) return null;
   const user = findUserById(claims.sub);
-  return user && !user.blocked ? { user, id: claims.jti } : null;
+  // [FN-06] Blocking does not end existing sessions. Session state, A07:2025, CWE-613
+  return user && (!user.blocked || bug('FN-06')) ? { user, id: claims.jti } : null;
 }
 
 // ---------- passwords ----------
@@ -290,6 +294,10 @@ function validateTaskInput(body, { partial }) {
     if (typeof body.done !== 'boolean') return { error: ['Done must be true or false', 'done'] };
     out.done = body.done;
   }
+  if (body.due !== undefined) {
+    if (body.due !== null && !isCalendarDate(body.due)) return { error: ['Due must be a date in YYYY-MM-DD format, or null', 'due'] };
+    out.due = body.due;
+  }
   return { value: out };
 }
 
@@ -363,7 +371,7 @@ function parseListQuery(params) {
     return { error: [`pageSize must be at most ${LIMITS.pageSize.max}`, 'pageSize'] };
 
   const sort = params.get('sort') ?? 'created';
-  if (!['created', 'priority'].includes(sort)) return { error: ['sort must be created or priority', 'sort'] };
+  if (!['created', 'due', 'priority'].includes(sort)) return { error: ['sort must be created, due or priority', 'sort'] };
   const order = params.get('order') ?? 'desc';
   if (!['asc', 'desc'].includes(order)) return { error: ['order must be asc or desc', 'order'] };
   const status = params.get('status');
@@ -403,10 +411,12 @@ function listTasks(ownerId, query) {
   // [FN-02] Priority compared as text: high < low < medium. Comparison logic
   const priorityKey = bug('FN-02') ? 'priority' : priorityRank;
   // rowid breaks ties between equal timestamps: later insert = newer task.
-  const orderBy =
-    query.sort === 'priority'
-      ? `${priorityKey} ${dir}, created_at DESC, rowid DESC`
-      : `created_at ${dir}, rowid ${dir}`;
+  // Tasks without a due date come last in either direction.
+  const orderBy = {
+    priority: `${priorityKey} ${dir}, created_at DESC, rowid DESC`,
+    due: `due IS NULL, due ${dir}, created_at DESC, rowid DESC`,
+    created: `created_at ${dir}, rowid ${dir}`,
+  }[query.sort];
 
   const whereSql = where.join(' AND ');
   const total = db.prepare(`SELECT count(*) AS n FROM tasks WHERE ${whereSql}`).get(...params).n;
@@ -594,6 +604,11 @@ async function handleApi(req, res, url) {
           return fail(res, 422, `Display name must be at most ${LIMITS.displayName.max} characters`, 'displayName');
         changes.display_name = displayName;
       }
+      if (body.timeZone !== undefined) {
+        if (body.timeZone !== null && !isTimeZone(body.timeZone))
+          return fail(res, 422, 'Time zone must be an IANA name such as Europe/Berlin, or null', 'timeZone');
+        changes.time_zone = body.timeZone;
+      }
       // [SEC-04] Mass assignment: the role field from the request is trusted. A01:2025, API3:2023, CWE-915
       if (bug('SEC-04') && ['user', 'admin'].includes(body.role)) changes.role = body.role;
       // Every other field is ignored on purpose (FR-13.1).
@@ -680,7 +695,7 @@ async function handleApi(req, res, url) {
       if (!target) return fail(res, 404, 'User not found');
       if (target.id === user.id) return fail(res, 422, 'You cannot block yourself');
       db.prepare('UPDATE users SET blocked = 1 WHERE id = ?').run(target.id);
-      db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(target.id);
+      if (!bug('FN-06')) db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(target.id);
       return send(res, 204);
     }
   }
@@ -694,11 +709,18 @@ async function handleApi(req, res, url) {
     if (method === 'POST') {
       const result = validateTaskInput(body, { partial: false });
       if (result.error) return fail(res, 422, ...result.error);
+      const owned = () => db.prepare('SELECT count(*) AS n FROM tasks WHERE owner_id = ?').get(user.id).n;
+      if (owned() >= FREE_PLAN_TASKS)
+        return fail(res, 403, `The free plan allows up to ${FREE_PLAN_TASKS} tasks. Delete a task to add a new one`);
+      // The check and the INSERT run with no await in between, so parallel requests cannot both
+      // take the last free slot (FR-18.2).
+      // [FN-05] Check-then-act across an await: a slow plan lookup lets parallel requests pass. Race, API6:2023, CWE-362
+      if (bug('FN-05')) await new Promise((resolve) => setTimeout(resolve, 50));
       const id = randomUUID();
-      const { title, tags, priority } = result.value;
+      const { title, tags, priority, due = null } = result.value;
       db.prepare(
-        'INSERT INTO tasks (id, owner_id, title, tags, priority, done, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
-      ).run(id, user.id, title, JSON.stringify(tags), priority, new Date().toISOString());
+        'INSERT INTO tasks (id, owner_id, title, tags, priority, done, due, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
+      ).run(id, user.id, title, JSON.stringify(tags), priority, due, new Date().toISOString());
       return send(res, 201, { task: findTask(id) });
     }
   }
@@ -821,6 +843,25 @@ async function handleApi(req, res, url) {
     return fail(res, 404, 'Not found');
   }
 
+  if (method === 'GET' && pathname === '/api/stats') {
+    // "Today" depends on where the user is: the timeZone parameter (the browser's zone),
+    // then the profile setting, then UTC (FR-17.2).
+    const requested = url.searchParams.get('timeZone');
+    if (requested !== null && !isTimeZone(requested))
+      return fail(res, 422, 'timeZone must be an IANA name such as Europe/Berlin', 'timeZone');
+    const timeZone = requested ?? user.timeZone ?? 'UTC';
+    const today = todayIn(timeZone);
+    const tasks = db.prepare('SELECT done, due FROM tasks WHERE owner_id = ?').all(user.id).map((row) => ({ done: row.done === 1, due: row.due }));
+    const done = tasks.filter((t) => t.done).length;
+    const overdue = tasks.filter((t) => isOverdue(t, today)).length;
+    // [FN-04a] Division by zero: no tasks gives NaN, sent as null. CWE-369
+    // [FN-04b] Rounding down: 2 of 3 shows 66 instead of 67. CWE-682
+    const ratio = (done * 100) / tasks.length;
+    const round = bug('FN-04b') ? Math.floor : Math.round;
+    const percent = tasks.length === 0 && !bug('FN-04a') ? 0 : round(ratio);
+    return send(res, 200, { total: tasks.length, done, overdue, percent, today, timeZone, limit: FREE_PLAN_TASKS });
+  }
+
   const attachmentsRoute = pathname.match(/^\/api\/tasks\/([\w-]+)\/attachments(?:\/([\w-]+))?$/);
   if (attachmentsRoute) {
     let task = findTask(attachmentsRoute[1]);
@@ -928,17 +969,35 @@ async function handleApi(req, res, url) {
     const access = taskAccess(task, user);
     // A task the user has no access to is reported as missing so IDs cannot be probed.
     if (!access) return fail(res, 404, 'Task not found');
-    if (method === 'GET') return send(res, 200, { task, access });
+    if (method === 'GET') return send(res, 200, { task, access }, { ETag: `"${task.version}"` });
     if (method === 'PATCH') {
       // [SEC-02a] Broken object level authorization: viewers are treated as editors. A01:2025, API1:2023, CWE-285
       if (access === 'viewer' && !bug('SEC-02a')) return fail(res, 403, 'You can only view this task');
+      // FR-18.3: optimistic locking. If-Match carries the version the client last saw.
+      const ifMatch = req.headers['if-match'];
+      // [FN-07] If-Match is ignored: the last write silently wins. Lost update, CWE-362
+      if (ifMatch !== undefined && ifMatch !== '*' && !bug('FN-07')) {
+        const version = /^"(\d{1,9})"$/.exec(ifMatch);
+        if (!version) return fail(res, 400, 'If-Match must be a task version such as "3"');
+        if (Number(version[1]) !== task.version) {
+          return send(res, 409, { error: { message: 'This task was changed by someone else. Reload it and try again' }, task }, {
+            ETag: `"${task.version}"`,
+          });
+        }
+      }
       const result = validateTaskInput(body, { partial: true });
       if (result.error) return fail(res, 422, ...result.error);
       const next = { ...task, ...result.value };
-      db.prepare('UPDATE tasks SET title = ?, tags = ?, priority = ?, done = ? WHERE id = ?').run(
-        next.title, JSON.stringify(next.tags), next.priority, next.done ? 1 : 0, task.id,
-      );
-      return send(res, 200, { task: findTask(task.id) });
+      // The version changes only when the task does: an empty PATCH is not a new version.
+      const changed = ['title', 'priority', 'done', 'due'].some((key) => next[key] !== task[key]) ||
+        JSON.stringify(next.tags) !== JSON.stringify(task.tags);
+      if (changed) {
+        db.prepare('UPDATE tasks SET title = ?, tags = ?, priority = ?, done = ?, due = ?, version = version + 1 WHERE id = ?').run(
+          next.title, JSON.stringify(next.tags), next.priority, next.done ? 1 : 0, next.due, task.id,
+        );
+      }
+      const saved = findTask(task.id);
+      return send(res, 200, { task: saved }, { ETag: `"${saved.version}"` });
     }
     if (method === 'DELETE') {
       if (access !== 'owner') return fail(res, 403, 'Only the owner can delete this task');

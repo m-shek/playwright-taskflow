@@ -8,10 +8,16 @@ export type Task = {
   tags: string[];
   priority: 'low' | 'medium' | 'high';
   done: boolean;
+  /** Calendar date YYYY-MM-DD, or null (FR-17.1). */
+  due: string | null;
+  /** Grows with every change; sent back in If-Match (FR-18.3). */
+  version: number;
   createdAt: string;
 };
 
-export type TaskInput = { title: string; tags?: string[]; priority?: Task['priority'] };
+export type TaskInput = { title: string; tags?: string[]; priority?: Task['priority']; due?: string | null };
+
+export type Stats = { total: number; done: number; overdue: number; percent: number; today: string; timeZone: string; limit: number };
 
 export type TaskPage = { tasks: Task[]; total: number; page: number; pageSize: number; pages: number };
 
@@ -152,6 +158,22 @@ export class ApiClient {
 
   updateTask(id: string, data: unknown): Promise<APIResponse> {
     return this.request.patch(`/api/tasks/${id}`, { data, headers: this.headers() });
+  }
+
+  /** PATCH with If-Match: the version the caller last saw. */
+  updateTaskAt(id: string, version: number | string, data: unknown): Promise<APIResponse> {
+    const ifMatch = typeof version === 'number' ? `"${version}"` : version;
+    return this.request.patch(`/api/tasks/${id}`, { data, headers: { ...this.headers(), 'If-Match': ifMatch } });
+  }
+
+  statsResponse(timeZone?: string): Promise<APIResponse> {
+    return this.request.get('/api/stats', { params: timeZone === undefined ? {} : { timeZone }, headers: this.headers() });
+  }
+
+  async stats(timeZone?: string): Promise<Stats> {
+    const response = await this.statsResponse(timeZone);
+    expect(response.status(), await response.text()).toBe(200);
+    return response.json();
   }
 
   deleteTask(id: string): Promise<APIResponse> {
