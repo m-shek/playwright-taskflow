@@ -1,5 +1,5 @@
 import { test, expect } from '../../playwright-utils/fixtures';
-import { ApiClient } from '../../playwright-utils/api-client';
+import { ApiClient, type Stats } from '../../playwright-utils/api-client';
 import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 import { todayIn } from '../../app/public/dates.js';
 
@@ -28,6 +28,16 @@ test.describe('Due dates (FR-17.1)', () => {
     expect((await api.createTask({ title: uniqueTitle(), due: '2028-02-29' })).status()).toBe(201);
     expect((await api.createTask({ title: uniqueTitle(), due: '2027-02-29' })).status()).toBe(422);
   });
+
+  // Date.UTC maps years 0-99 to 1900-1999, so a naive check refuses these real dates.
+  for (const due of ['0001-01-01', '0099-12-31']) {
+    test(`a two-digit year ${due} is still a calendar date`, async ({ freshUser: { api } }) => {
+      const response = await api.createTask({ title: uniqueTitle(), due });
+
+      expect(response.status(), await response.text()).toBe(201);
+      expect((await response.json()).task.due).toBe(due);
+    });
+  }
 
   for (const due of ['2026-02-30', '2026-13-01', '2026-00-10', '2026-2-3', '20260101', '2026-01-01T00:00:00Z', 'tomorrow', '', 20260101, true]) {
     test(`due ${JSON.stringify(due)} is refused`, async ({ freshUser: { api } }) => {
@@ -87,20 +97,50 @@ test.describe('Summary (FR-17.2, FR-17.3)', () => {
     // Kiritimati (UTC+14) and Pago Pago (UTC-11) are a whole calendar day apart at any moment.
     const plus14 = 'Pacific/Kiritimati';
     const minus11 = 'Pacific/Pago_Pago';
-    const around = (tz: string) => [todayIn(tz), todayIn(tz, Date.now() + 5000)];
+    // The server's "today" must be the zone's date at some moment while the request was in flight.
+    const statsIn = async (tz: string, parameter?: string) => {
+      const before = todayIn(tz);
+      const stats = await api.stats(parameter);
+      expect([before, todayIn(tz)]).toContain(stats.today);
+      return stats;
+    };
 
-    expect(around('UTC')).toContain((await api.stats()).today);
-    expect((await api.stats()).timeZone).toBe('UTC');
+    expect((await statsIn('UTC')).timeZone).toBe('UTC');
 
     expect((await api.updateMe({ timeZone: plus14 })).status()).toBe(200);
-    const fromProfile = await api.stats();
+    const fromProfile = await statsIn(plus14);
     expect(fromProfile.timeZone).toBe(plus14);
-    expect(around(plus14)).toContain(fromProfile.today);
 
-    const fromParameter = await api.stats(minus11);
+    const fromParameter = await statsIn(minus11, minus11);
     expect(fromParameter.timeZone).toBe(minus11);
-    expect(around(minus11)).toContain(fromParameter.today);
     expect(fromParameter.today).not.toBe(fromProfile.today);
+  });
+
+  test('overdue is counted against the same "today" in the requested zone and in the profile zone', async ({ freshUser: { api } }) => {
+    // UTC-12 and UTC+14 are always on different dates, and at least one of them differs from UTC,
+    // so counting by UTC (or with <= instead of <) breaks the count for one of them at any hour.
+    const behind = 'Etc/GMT+12';
+    const ahead = 'Etc/GMT-14';
+    const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+    const dates: string[] = [];
+    for (let date = shift(todayIn(behind), -1); date <= shift(todayIn(ahead), 1); date = shift(date, 1)) dates.push(date);
+    for (const due of dates) await api.task({ title: uniqueTitle(`Due ${due}`), due });
+    // Compared with the "today" from the same response, so a midnight during the test changes nothing.
+    const expectConsistent = (stats: Stats) => {
+      expect(dates).toContain(stats.today);
+      expect(stats.overdue, `overdue on ${stats.today} in ${stats.timeZone}`).toBe(dates.filter((due) => due < stats.today).length);
+    };
+
+    const fromBehind = await api.stats(behind);
+    const fromAhead = await api.stats(ahead);
+    expect(fromAhead.today > fromBehind.today).toBe(true);
+    expectConsistent(fromBehind);
+    expectConsistent(fromAhead);
+
+    expect((await api.updateMe({ timeZone: ahead })).status()).toBe(200);
+    const fromProfile = await api.stats();
+    expect(fromProfile.timeZone).toBe(ahead);
+    expectConsistent(fromProfile);
   });
 
   test('an unknown timeZone parameter is a validation error', async ({ freshUser: { api } }) => {
@@ -132,6 +172,8 @@ test.describe('Free plan limit (FR-18.1, FR-18.2)', () => {
   test('the 51st task is refused with a clear message, and deleting one frees a slot', async ({ freshUser: { api } }) => {
     const tasks = [];
     for (let i = 0; i < 50; i++) tasks.push(await api.task({ title: uniqueTitle(`Task ${i}`) }));
+    // Done tasks still count toward the plan.
+    expect((await api.updateTask(tasks[1].id, { done: true })).status()).toBe(200);
 
     const extra = await api.createTask({ title: uniqueTitle('One too many') });
     expect(extra.status()).toBe(403);
@@ -182,6 +224,7 @@ test.describe('Versions and If-Match (FR-18.3)', () => {
     expect(body.error.message).toBe('This task was changed by someone else. Reload it and try again');
     expect(body.task).toMatchObject({ title: 'Saved first', version: 2 });
     expect(stale.headers().etag).toBe('"2"');
+    expect((await (await api.getTask(task.id)).json()).task).toMatchObject({ title: 'Saved first', version: 2 });
   });
 
   test('a version from the future is outdated too', async ({ freshUser: { api } }) => {

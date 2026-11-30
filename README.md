@@ -70,13 +70,13 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: sessions and passwords | 38 | JWT claims and lifetime, edited and foreign-algorithm tokens, malformed tokens, expiry on a server with a known key, login lock with Retry-After, lock per account, normalised e-mails, password change, one-time reset links, outbox only in development |
 | API: attachments | 39 | Four types round-trip byte for byte, download headers, non-ASCII names, type checked by content, size and count limits, bad names, viewer and editor rights, access re-checked after a slow upload, files on disk under generated names and removed with the task, parallel uploads cannot exceed the limit, a task deleted mid-upload leaves no files |
 | API: avatar by URL | 31 | PNG and JPEG from a local image stand, type from the bytes, 1 MB limit, redirects not followed, eleven internal addresses refused before connecting (loopback, IPv6, decimal and hex IPs, mapped IPv6, cloud metadata), bad schemes and credentials, a dropped connection and a byte-by-byte trickle end in 422 instead of a hang, a session that ends during the download stores nothing |
-| API: due dates, summary, plan, versions | 42 | Calendar dates incl. leap years, sorting by due with undated last, completion percent rounding, overdue rules, "today" by parameter, profile or UTC, profile time zone, the 50-task limit, ETag and If-Match: current, outdated, future, malformed and parallel versions |
+| API: due dates, summary, plan, versions | 45 | Calendar dates incl. leap years, sorting by due with undated last, completion percent rounding, overdue rules, "today" by parameter, profile or UTC, profile time zone, the 50-task limit, ETag and If-Match: current, outdated, future, malformed and parallel versions |
 | API: admin | 5 | User list with task counts, blocking revokes sessions and login, self-block refused |
 | API: sharing | 9 | Viewer and editor rights, role change, revocation, deleted tasks, unknown users, strangers |
 | API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
 | Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
-| UI | 43 | Auth, password reset, attachments, due dates and summary, edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| UI | 44 | Auth, password reset, attachments, due dates and summary, edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
 | Real findings | 34 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
 | Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
@@ -84,7 +84,7 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-430 tests in total.
+434 tests in total.
 
 ## How it is built
 

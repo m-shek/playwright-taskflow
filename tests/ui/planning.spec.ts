@@ -95,3 +95,22 @@ test('the free plan message is shown when the 51st task is added', async ({ page
   await expect(page.getByRole('alert').first()).toHaveText('The free plan allows up to 50 tasks. Delete a task to add a new one');
   await expect(page.getByTestId('stats')).toHaveText('50 tasks · 0 done · 0 overdue · 0% complete');
 });
+
+test.describe('with a profile time zone', () => {
+  // The browser is in Los Angeles, the profile says Almaty: the profile decides (FR-17.2).
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  test('the overdue badge follows the profile time zone, not the browser one', async ({ page, freshUser: { api }, signIn }) => {
+    expect((await api.updateMe({ timeZone: 'Asia/Almaty' })).status()).toBe(200);
+    const task = await api.task({ title: uniqueTitle('Due yesterday in Almaty'), due: '2030-06-15' });
+    // 22:30 on 15 June in Los Angeles is already the morning of 16 June in Almaty.
+    await page.clock.setFixedTime(new Date('2030-06-16T05:30:00Z'));
+    await signIn(page, api.authToken!);
+
+    await page.goto('/tasks.html');
+
+    const row = page.getByTestId('task-item').filter({ hasText: task.title });
+    await expect(row).toContainText('Due 2030-06-15');
+    await expect(row).toContainText('Overdue');
+  });
+});
