@@ -8,6 +8,7 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bug, enabledBugs, CATALOG } from './bugs.js';
+import { pagePolicy } from './csp.js';
 import { db, rowToTask, rowToUser } from './db.js';
 import { checkLength, isBlank } from './public/text.js';
 import { isCalendarDate, isOverdue, isTimeZone, todayIn } from './public/dates.js';
@@ -1145,26 +1146,6 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
 };
-
-/**
- * FR-22.4: pages may run only their own inline module script (allowed by hash) and files
- * from this origin. Injected markup such as <img onerror> cannot run even if it gets in.
- */
-function pagePolicy(html) {
-  const hashes = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
-    .filter(([, code]) => code.trim())
-    .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
-  return [
-    "default-src 'self'",
-    `script-src 'self' ${hashes.join(' ')}`.trim(),
-    "style-src 'self'",
-    "img-src 'self'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-  ].join('; ');
-}
 
 async function serveStatic(res, pathname) {
   const file = pathname === '/' ? 'index.html' : pathname.slice(1);

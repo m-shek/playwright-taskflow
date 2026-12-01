@@ -76,7 +76,9 @@ test.describe('Security headers (FR-22.4)', () => {
       const html = readFileSync(`app/public/${page}`, 'utf8');
       const inline = [...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)].map(([, code]) => code);
       expect(inline).toHaveLength(1);
-      const hash = createHash('sha256').update(inline[0]).digest('base64');
+      // The browser hashes the script after HTML newline normalization (CRLF and CR become LF),
+      // so the expected hash is computed the same way, not from the raw file bytes (R-14).
+      const hash = createHash('sha256').update(inline[0].replace(/\r\n?/g, '\n')).digest('base64');
 
       expect(policy).toContain(`script-src 'self' 'sha256-${hash}'`);
       expect(policy).toContain("frame-ancestors 'none'");
