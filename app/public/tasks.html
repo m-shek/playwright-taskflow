@@ -160,6 +160,9 @@
         return tags.length > 5 ? 'At most 5 tags are allowed' : tooLong ? 'Each tag must be at most 20 characters' : '';
       }
       tagsInput.addEventListener('input', updateTagsCounter);
+      // R-13: text typed while /api/health was loading fired no handler; count it now.
+      updateTitleCounter();
+      updateTagsCounter();
 
       // R-07: deleting a task is irreversible, so it is confirmed in a modal dialog.
       const confirmDialog = document.getElementById('confirm-delete');
