@@ -1,22 +1,24 @@
 // Thin client for the TaskFlow API. The session token is kept in localStorage.
 
-const TOKEN_KEY = 'taskflow.token';
-// UI-13: the new-task draft belongs to one sign-in. Every login and logout gets a new id, kept in
-// localStorage so that all tabs see it; a draft saved under another id is never shown.
+export const TOKEN_KEY = 'taskflow.token';
+// UI-13: the new-task draft belongs to one session token. It is stored with a fingerprint of that
+// token and shown only while the same token is in use; a login or logout in this tab also drops it.
 export const DRAFT_KEY = 'taskflow:new-task-draft';
-const LOGIN_ID_KEY = 'taskflow.login-id';
+
+/** A short, one-way fingerprint of the current token (FNV-1a), so the draft never holds the token itself. */
+export function tokenFingerprint(token = session.token) {
+  if (!token) return 'none';
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < token.length; i++) hash = Math.imul(hash ^ token.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(16);
+}
 
 export const session = {
   get token() {
     return localStorage.getItem(TOKEN_KEY);
   },
-  /** Changes on every login and logout, in every tab. */
-  get loginId() {
-    return localStorage.getItem(LOGIN_ID_KEY);
-  },
   set token(value) {
     sessionStorage.removeItem(DRAFT_KEY);
-    localStorage.setItem(LOGIN_ID_KEY, crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
     if (value) localStorage.setItem(TOKEN_KEY, value);
     else localStorage.removeItem(TOKEN_KEY);
   },

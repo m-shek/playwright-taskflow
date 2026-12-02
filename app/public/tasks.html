@@ -91,7 +91,7 @@
     </dialog>
 
     <script type="module">
-      import { api, session, DRAFT_KEY, showError, enabledBugs, markReady } from '/api.js';
+      import { api, session, DRAFT_KEY, TOKEN_KEY, tokenFingerprint, showError, enabledBugs, markReady } from '/api.js';
       import { countChars, checkLength } from '/text.js';
       import { daysBetween, isOverdue, todayIn } from '/dates.js';
 
@@ -164,8 +164,19 @@
       tagsInput.addEventListener('input', updateTagsCounter);
 
       // UI-13: a half-typed task survives leaving the page and coming Back (sessionStorage = this tab only).
+      // The page was built for this token. Once another tab signs out or in, everything on it (the form,
+      // the list, the name) belongs to someone else: drop the draft and load the page again.
+      const shownFor = tokenFingerprint();
+      function userChanged() {
+        if (tokenFingerprint() === shownFor) return false;
+        sessionStorage.removeItem(DRAFT_KEY);
+        location.reload();
+        return true;
+      }
+      addEventListener('storage', (event) => (event.key === TOKEN_KEY || event.key === null) && userChanged());
       const saveDraft = () =>
-        sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ loginId: session.loginId, values: Object.fromEntries(new FormData(form)) }));
+        userChanged() ||
+        sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ owner: shownFor, values: Object.fromEntries(new FormData(form)) }));
       form.addEventListener('input', saveDraft);
       form.addEventListener('change', saveDraft);
       function restoreDraft(fromHistory) {
@@ -173,28 +184,22 @@
         if (bugs.includes('FN-12')) form.reset();
         else {
           const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? 'null');
-          // A draft from another sign-in (in this tab or another) is dropped. Coming Back through history,
-          // the browser may have put the old values back itself, so the form is emptied too; on a plain
-          // load it is left alone, or text typed while the page started would be lost (R-09).
-          if (draft && draft.loginId === session.loginId) {
+          // A draft saved under another token is dropped. Coming Back through history, the browser may
+          // have put the old values back itself, so the form is emptied too. On a plain load the fields
+          // can hold only what this user typed while the page started (R-09), so they are left alone.
+          if (draft && draft.owner === shownFor) {
             for (const [name, value] of Object.entries(draft.values)) if (form.elements[name]) form.elements[name].value = value;
           } else {
             if (draft) sessionStorage.removeItem(DRAFT_KEY);
-            if (draft || fromHistory) form.reset();
+            if (fromHistory) form.reset();
           }
         }
         updateTitleCounter();
         updateTagsCounter();
       }
       restoreDraft(performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
-      // A page restored from the back/forward cache runs no scripts, only this event. If the user
-      // changed meanwhile, the whole page (form, list, name) belongs to someone else: load it again.
-      const shownForLogin = session.loginId;
-      addEventListener('pageshow', (event) => {
-        if (!event.persisted) return;
-        if (session.loginId !== shownForLogin) location.reload();
-        else restoreDraft(true);
-      });
+      // A page restored from the back/forward cache runs no scripts, only this event.
+      addEventListener('pageshow', (event) => event.persisted && !userChanged() && restoreDraft(true));
 
       // R-07: deleting a task is irreversible, so it is confirmed in a modal dialog.
       const confirmDialog = document.getElementById('confirm-delete');
@@ -385,6 +390,7 @@
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (userChanged()) return;
         showError(error, '');
         if (updateTitleCounter()) {
           showError(error, `Title must be at most ${TITLE_MAX} characters`);

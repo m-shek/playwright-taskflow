@@ -147,7 +147,7 @@ async function logIn(page: Page, user: { email: string; password: string; userna
   await expect(page.getByText(`Signed in as ${user.username}`)).toBeVisible();
 }
 
-test('a draft left in one tab is not shown after another user signs in from a second tab (UI-13)', async ({
+test('signing out in a second tab takes the first tab off the old user draft at once (UI-13)', async ({
   context,
   anonApi,
 }) => {
@@ -160,16 +160,37 @@ test('a draft left in one tab is not shown after another user signs in from a se
   await logIn(tab1, first);
   await tab1.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
 
-  // The first user leaves; the second signs in from another tab of the same browser.
+  // The first user signs out in another tab: the first tab leaves the page without being touched.
   const tab2 = await context.newPage();
   await tab2.goto('/tasks.html');
   await tab2.getByRole('button', { name: 'Log out' }).click();
-  await expect(tab2.getByRole('heading', { name: 'Log in' })).toBeVisible();
-  await logIn(tab2, second);
+  await expect(tab1.getByRole('heading', { name: 'Log in' })).toBeVisible();
 
-  await tab1.reload();
+  // The second user signs in there; the first tab, opened again, has nothing of the first user.
+  await logIn(tab2, second);
+  await tab1.goto('/tasks.html');
   await expect(tab1.getByText(`Signed in as ${second.username}`)).toBeVisible();
   await expect(tab1.getByLabel('Title', { exact: true })).toHaveValue('');
+});
+
+test('a draft is not restored once the stored token belongs to someone else, however it got there (UI-13)', async ({
+  page,
+  anonApi,
+}) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+  const { token: secondToken } = await (await anonApi.login(second.email, second.password)).json();
+  await page.goto('/');
+  await logIn(page, first);
+  await page.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
+
+  // The token is replaced without the login page, as a script or another client could do.
+  await page.evaluate((token) => localStorage.setItem('taskflow.token', token), secondToken);
+  await page.reload();
+
+  await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
 });
 
 test('going Back to the previous user\'s page after logout and login shows an empty form (UI-13)', async ({
