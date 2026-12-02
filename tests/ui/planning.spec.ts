@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../../playwright-utils/fixtures';
 import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 
@@ -137,4 +138,57 @@ test('the new-task draft is dropped on logout, so the next user in the tab does 
 
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
   await expect(page.getByLabel('Due date', { exact: true })).toHaveValue('');
+});
+
+async function logIn(page: Page, user: { email: string; password: string; username: string }) {
+  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Password').fill(user.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByText(`Signed in as ${user.username}`)).toBeVisible();
+}
+
+test('a draft left in one tab is not shown after another user signs in from a second tab (UI-13)', async ({
+  context,
+  anonApi,
+}) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+
+  const tab1 = await context.newPage();
+  await tab1.goto('/');
+  await logIn(tab1, first);
+  await tab1.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
+
+  // The first user leaves; the second signs in from another tab of the same browser.
+  const tab2 = await context.newPage();
+  await tab2.goto('/tasks.html');
+  await tab2.getByRole('button', { name: 'Log out' }).click();
+  await expect(tab2.getByRole('heading', { name: 'Log in' })).toBeVisible();
+  await logIn(tab2, second);
+
+  await tab1.reload();
+  await expect(tab1.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(tab1.getByLabel('Title', { exact: true })).toHaveValue('');
+});
+
+test('going Back to the previous user\'s page after logout and login shows an empty form (UI-13)', async ({
+  page,
+  anonApi,
+}) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+  await page.goto('/');
+  await logIn(page, first);
+  await page.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+  await logIn(page, second);
+
+  // History: tasks (first) → login → tasks (second). Two steps Back reach the first user's page.
+  await page.goBack();
+  await page.goBack();
+  await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
 });
