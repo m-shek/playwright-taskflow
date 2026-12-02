@@ -10,6 +10,12 @@ export function countChars(text) {
   return count;
 }
 
+/** Shortens text to at most max visible characters and adds "…"; never cuts an emoji or an accent in half. */
+export function truncateChars(text, max) {
+  const parts = Array.from(graphemes.segment(text), (part) => part.segment);
+  return parts.length <= max ? text : `${parts.slice(0, max).join('')}…`;
+}
+
 /** True when nothing visible is left after removing whitespace and invisible format characters. */
 export const isBlank = (text) => text.replace(/[\s\p{Cf}]/gu, '') === '';
 

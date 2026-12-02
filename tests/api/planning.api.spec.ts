@@ -57,6 +57,18 @@ test.describe('Due dates (FR-17.1)', () => {
     expect(await ids('asc')).toEqual([early.id, late.id, none.id]);
     expect(await ids('desc')).toEqual([late.id, early.id, none.id]);
   });
+
+  test('dueTo leaves out later and undated tasks, and an invalid date is a validation error (FR-11.5)', async ({ freshUser: { api } }) => {
+    await api.task({ title: uniqueTitle('None') });
+    await api.task({ title: uniqueTitle('Later'), due: '2030-01-02' });
+    const early = await api.task({ title: uniqueTitle('Early'), due: '2029-12-31' });
+
+    expect((await api.taskPage({ dueTo: '2030-01-01' })).tasks.map((t) => t.id)).toEqual([early.id]);
+    for (const dueTo of ['2030-02-30', '01.01.2030', '']) {
+      const response = await api.listTasks({ dueTo });
+      expect(response.status(), dueTo).toBe(422);
+    }
+  });
 });
 
 test.describe('Summary (FR-17.2, FR-17.3)', () => {

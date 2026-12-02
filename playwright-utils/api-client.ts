@@ -37,6 +37,7 @@ export type TaskPage = { tasks: Task[]; total: number; page: number; pageSize: n
 
 export type ListQuery = {
   status?: 'open' | 'done';
+  dueTo?: string;
   q?: string;
   sort?: string;
   order?: string;

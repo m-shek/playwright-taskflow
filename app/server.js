@@ -11,7 +11,7 @@ import { bug, enabledBugs, CATALOG } from './bugs.js';
 import { db, rowToTask, rowToUser } from './db.js';
 import { checkLength, isBlank } from './public/text.js';
 import { isCalendarDate, isOverdue, isTimeZone, todayIn } from './public/dates.js';
-import { checkAttachment, contentDisposition, createUploadDir, displayName, fetchImage, ImageError, sniff } from './files.js';
+import { checkAttachment, contentDisposition, createUploadDir, displayName, fetchImage, ImageError, sniff, stripJpegMetadata } from './files.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const PUBLIC_DIR = fileURLToPath(new URL('./public/', import.meta.url));
@@ -310,7 +310,10 @@ function validateUsername(value) {
 function validateTaskInput(body, { partial }) {
   const out = {};
   if (!partial || body.title !== undefined) {
-    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    // FR-11.1: text is stored in NFC, so "é" typed as e + U+0301 and as one code point match in search.
+    // [FN-21] No Unicode normalisation: the same word in NFD and NFC is two different strings. Unicode
+    const raw = typeof body.title === 'string' ? body.title.trim() : '';
+    const title = bug('FN-21') ? raw : raw.normalize('NFC');
     const problem = checkLength(title, LIMITS.title);
     if (problem === 'blank' || problem === 'short') return { error: ['Title is required', 'title'] };
     if (problem === 'long') return { error: [`Title must be at most ${LIMITS.title.max} characters`, 'title'] };
@@ -321,7 +324,7 @@ function validateTaskInput(body, { partial }) {
     if (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string'))
       return { error: ['Tags must be a list of strings', 'tags'] };
     // Invisible tags are dropped like empty ones (R-01).
-    const clean = tags.map((t) => t.trim().toLowerCase()).filter((t) => !isBlank(t));
+    const clean = tags.map((t) => (bug('FN-21') ? t : t.normalize('NFC')).trim().toLowerCase()).filter((t) => !isBlank(t));
     if (clean.length > LIMITS.tags.max)
       return { error: [`At most ${LIMITS.tags.max} tags are allowed`, 'tags'] };
     if (clean.some((t) => checkLength(t, { max: LIMITS.tags.tagMax }) === 'long'))
@@ -422,9 +425,13 @@ function parseListQuery(params) {
   const status = params.get('status');
   if (status !== null && !['open', 'done'].includes(status))
     return { error: ['status must be open or done', 'status'] };
+  // FR-11.5: dueTo is a calendar date, and the range includes that whole day.
+  const dueTo = params.get('dueTo');
+  if (dueTo !== null && !isCalendarDate(dueTo)) return { error: ['dueTo must be a date in YYYY-MM-DD format', 'dueTo'] };
+  const q = params.get('q') ?? '';
 
   return {
-    value: { page: page.value, pageSize: pageSize.value, sort, order, status, q: params.get('q') ?? '' },
+    value: { page: page.value, pageSize: pageSize.value, sort, order, status, dueTo, q: bug('FN-21') ? q : q.normalize('NFC') },
   };
 }
 
@@ -449,6 +456,11 @@ function listTasks(ownerId, query) {
   const params = [ownerId];
   if (query.status === 'open') where.push('done = 0');
   if (query.status === 'done') where.push('done = 1');
+  if (query.dueTo) {
+    // [FN-17] The end date is read as midnight at its start: tasks due on that day are left out. Boundary values
+    where.push(bug('FN-17') ? 'due < ?' : 'due <= ?');
+    params.push(query.dueTo);
+  }
 
   // The search condition goes last so that it is the only part an injection can rewrite.
   if (query.q) {
@@ -475,7 +487,8 @@ function listTasks(ownerId, query) {
   // Tasks without a due date come last in either direction.
   const orderBy = {
     priority: `${priorityKey} ${dir}, created_at DESC, rowid DESC`,
-    due: `due IS NULL, due ${dir}, created_at DESC, rowid DESC`,
+    // [FN-13] Empty due dates are not placed explicitly: SQLite puts NULL first in ascending order. Empty values
+    due: `${bug('FN-13') ? '' : 'due IS NULL, '}due ${dir}, created_at DESC, rowid DESC`,
     created: `created_at ${dir}, rowid ${dir}`,
   }[query.sort];
 
@@ -750,6 +763,9 @@ async function handleApi(req, res, url) {
       const declared = image.contentType.split(';')[0].trim().toLowerCase();
       const type = bug('SEC-07b') ? declared : sniff(image.data);
       if (type !== 'image/png' && type !== 'image/jpeg') return fail(res, 422, 'Avatar must be a PNG or JPEG image', 'url');
+      // FR-13.4: the image is stored byte for byte, so a phone photo keeps its EXIF orientation.
+      // [FN-15] Metadata is stripped together with the Orientation tag: phone photos lie on their side. Image metadata
+      if (bug('FN-15') && type === 'image/jpeg') image.data = stripJpegMetadata(image.data);
       // The download took time: the session may have ended meanwhile (see R-10).
       session = currentSession(req);
       user = session?.user;
@@ -854,8 +870,11 @@ async function handleApi(req, res, url) {
       .all(user.id)
       .map(rowToTask);
     const lines = [
-      'id,title,tags,priority,done,createdAt',
-      ...tasks.map((t) => [t.id, t.title, t.tags.join(';'), t.priority, t.done, t.createdAt].map(csvCell).join(',')),
+      'id,title,tags,priority,done,due,createdAt',
+      // [FN-16] A task without a due date is exported as the word "null" instead of an empty cell. Empty values
+      ...tasks.map((t) =>
+        [t.id, t.title, t.tags.join(';'), t.priority, t.done, bug('FN-16') ? t.due : (t.due ?? ''), t.createdAt].map(csvCell).join(','),
+      ),
     ];
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',

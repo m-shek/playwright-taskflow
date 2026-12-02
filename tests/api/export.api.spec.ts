@@ -12,11 +12,11 @@ test.describe('Export API', () => {
     expect(response.headers()['content-type']).toBe('text/csv; charset=utf-8');
     expect(response.headers()['content-disposition']).toBe('attachment; filename="tasks.csv"');
     const text = (await response.body()).toString('utf8');
-    expect(text.startsWith('﻿id,title,tags,priority,done,createdAt\r\n')).toBe(true);
+    expect(text.startsWith('﻿id,title,tags,priority,done,due,createdAt\r\n')).toBe(true);
   });
 
   test("exports only the user's own tasks with every field", async ({ freshUser: { api }, anonApi: other }) => {
-    const mine = await api.task({ title: uniqueTitle('Mine'), tags: ['qa', 'release'], priority: 'high' });
+    const mine = await api.task({ title: uniqueTitle('Mine'), tags: ['qa', 'release'], priority: 'high', due: '2030-05-01' });
     await api.updateTask(mine.id, { done: true });
     await other.signUp(buildUser());
     await other.task({ title: uniqueTitle('Not mine') });
@@ -24,7 +24,7 @@ test.describe('Export API', () => {
     const records = csvRecords(await (await api.exportCsv()).text());
 
     expect(records).toEqual([
-      { id: mine.id, title: mine.title, tags: 'qa;release', priority: 'high', done: 'true', createdAt: mine.createdAt },
+      { id: mine.id, title: mine.title, tags: 'qa;release', priority: 'high', done: 'true', due: '2030-05-01', createdAt: mine.createdAt },
     ]);
   });
 
