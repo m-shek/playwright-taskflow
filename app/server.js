@@ -51,6 +51,8 @@ const JWT_KEY = bug('SEC-10b') ? 'secret' : process.env.JWT_SECRET || randomByte
 
 // Unicode-aware lower(): SQLite's own lower() only folds ASCII.
 db.function('js_lower', { deterministic: true }, (value) => String(value ?? '').toLowerCase());
+// FR-11.1: search compares NFC forms, so rows saved before titles were normalised are still found.
+db.function('js_fold', { deterministic: true }, (value) => String(value ?? '').normalize('NFC').toLowerCase());
 
 // ---------- helpers ----------
 
@@ -472,8 +474,10 @@ function listTasks(ownerId, query) {
       where.push(`instr(title, ${term}) > 0`);
       if (!bug('SEC-01')) params.push(needle);
     } else {
+      // [FN-21] Stored text is compared as is, so the same word in NFD and NFC does not match.
+      const [titleExpr, tagExpr] = bug('FN-21') ? ['js_lower(title)', 'value'] : ['js_fold(title)', 'js_fold(value)'];
       where.push(
-        `(instr(js_lower(title), ${term}) > 0 OR EXISTS (SELECT 1 FROM json_each(tasks.tags) WHERE instr(value, ${term}) > 0))`,
+        `(instr(${titleExpr}, ${term}) > 0 OR EXISTS (SELECT 1 FROM json_each(tasks.tags) WHERE instr(${tagExpr}, ${term}) > 0))`,
       );
       if (!bug('SEC-01')) params.push(needle, needle);
     }

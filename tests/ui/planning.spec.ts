@@ -1,5 +1,5 @@
 import { test, expect } from '../../playwright-utils/fixtures';
-import { uniqueTitle } from '../../playwright-utils/test-data';
+import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 
 // Stage 5 in the browser: due dates, the overdue badge, the summary and edit conflicts.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -113,4 +113,28 @@ test.describe('with a profile time zone', () => {
     await expect(row).toContainText('Due 2030-06-15');
     await expect(row).toContainText('Overdue');
   });
+});
+
+test('the new-task draft is dropped on logout, so the next user in the tab does not see it (UI-13)', async ({
+  page,
+  anonApi,
+  freshUser: { api },
+  signIn,
+}) => {
+  await signIn(page, api.authToken!);
+  await page.goto('/tasks.html');
+  await page.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
+  await page.getByLabel('Due date', { exact: true }).fill('2030-03-15');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+
+  const next = buildUser();
+  await anonApi.register(next);
+  await page.getByLabel('Email').fill(next.email);
+  await page.getByLabel('Password').fill(next.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByText(`Signed in as ${next.username}`)).toBeVisible();
+
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Due date', { exact: true })).toHaveValue('');
 });

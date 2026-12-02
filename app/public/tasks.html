@@ -91,7 +91,7 @@
     </dialog>
 
     <script type="module">
-      import { api, session, showError, enabledBugs, markReady } from '/api.js';
+      import { api, session, DRAFT_KEY, showError, enabledBugs, markReady } from '/api.js';
       import { countChars, checkLength } from '/text.js';
       import { daysBetween, isOverdue, todayIn } from '/dates.js';
 
@@ -164,7 +164,6 @@
       tagsInput.addEventListener('input', updateTagsCounter);
 
       // UI-13: a half-typed task survives leaving the page and coming Back (sessionStorage = this tab only).
-      const DRAFT_KEY = 'taskflow:new-task-draft';
       const saveDraft = () => sessionStorage.setItem(DRAFT_KEY, JSON.stringify(Object.fromEntries(new FormData(form))));
       form.addEventListener('input', saveDraft);
       form.addEventListener('change', saveDraft);

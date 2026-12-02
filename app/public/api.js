@@ -1,12 +1,15 @@
 // Thin client for the TaskFlow API. The session token is kept in localStorage.
 
 const TOKEN_KEY = 'taskflow.token';
+// UI-13: the new-task draft belongs to one signed-in session; any login or logout drops it.
+export const DRAFT_KEY = 'taskflow:new-task-draft';
 
 export const session = {
   get token() {
     return localStorage.getItem(TOKEN_KEY);
   },
   set token(value) {
+    sessionStorage.removeItem(DRAFT_KEY);
     if (value) localStorage.setItem(TOKEN_KEY, value);
     else localStorage.removeItem(TOKEN_KEY);
   },
