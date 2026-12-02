@@ -1,16 +1,19 @@
 // Thin client for the TaskFlow API. The session token is kept in localStorage.
 
 export const TOKEN_KEY = 'taskflow.token';
-// UI-13: the new-task draft belongs to one session token. It is stored with a fingerprint of that
-// token and shown only while the same token is in use; a login or logout in this tab also drops it.
+// UI-13: the new-task draft belongs to one session token. It is stored with that token's owner mark
+// and shown only while the same token is in use; a login or logout in this tab also drops it.
 export const DRAFT_KEY = 'taskflow:new-task-draft';
 
-/** A short, one-way fingerprint of the current token (FNV-1a), so the draft never holds the token itself. */
-export function tokenFingerprint(token = session.token) {
-  if (!token) return 'none';
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < token.length; i++) hash = Math.imul(hash ^ token.charCodeAt(i), 0x01000193);
-  return (hash >>> 0).toString(16);
+/**
+ * Who a token belongs to, for comparing, not for signing in: the claims part of the JWT (user id and
+ * session id, unique per login). Compared exactly, so two logins never share a mark; without the
+ * signature it is not a credential. Anything that is not a JWT is used whole.
+ */
+export function draftOwner(token) {
+  if (!token) return '';
+  const parts = token.split('.');
+  return parts.length === 3 ? parts[1] : token;
 }
 
 export const session = {
@@ -26,7 +29,8 @@ export const session = {
 
 export async function api(method, path, body, extraHeaders = {}) {
   const headers = { 'Content-Type': 'application/json', ...extraHeaders };
-  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  // A caller may pin the token it already checked (UI-13); otherwise the current one is used.
+  if (session.token && !headers.Authorization) headers.Authorization = `Bearer ${session.token}`;
   const res = await fetch(path, {
     method,
     headers,

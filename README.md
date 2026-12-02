@@ -95,7 +95,7 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
 | Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
-| UI | 54 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, the new-task draft, edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| UI | 57 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, the new-task draft (with a real back/forward cache restore), edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
 | Real findings | 34 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
 | Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
@@ -103,7 +103,7 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-499 tests in total.
+502 tests in total.
 
 ## How it is built
 

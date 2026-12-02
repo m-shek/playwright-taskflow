@@ -91,11 +91,14 @@
     </dialog>
 
     <script type="module">
-      import { api, session, DRAFT_KEY, TOKEN_KEY, tokenFingerprint, showError, enabledBugs, markReady } from '/api.js';
+      import { api, session, DRAFT_KEY, TOKEN_KEY, draftOwner, showError, enabledBugs, markReady } from '/api.js';
       import { countChars, checkLength } from '/text.js';
       import { daysBetween, isOverdue, todayIn } from '/dates.js';
 
       if (!session.token) location.replace('/');
+      // UI-13: the page is built for the token it was opened with, read before anything is awaited.
+      const pageToken = session.token;
+      const shownFor = draftOwner(pageToken);
 
       const bugs = await enabledBugs;
       // R-05: search, filter and page live in the address, so Back and shared links restore them.
@@ -164,11 +167,10 @@
       tagsInput.addEventListener('input', updateTagsCounter);
 
       // UI-13: a half-typed task survives leaving the page and coming Back (sessionStorage = this tab only).
-      // The page was built for this token. Once another tab signs out or in, everything on it (the form,
-      // the list, the name) belongs to someone else: drop the draft and load the page again.
-      const shownFor = tokenFingerprint();
+      // Once another tab signs out or in, everything on this page (the form, the list, the name) belongs
+      // to someone else: drop the draft and load the page again.
       function userChanged() {
-        if (tokenFingerprint() === shownFor) return false;
+        if (draftOwner(session.token) === shownFor) return false;
         sessionStorage.removeItem(DRAFT_KEY);
         location.reload();
         return true;
@@ -197,7 +199,8 @@
         updateTitleCounter();
         updateTagsCounter();
       }
-      restoreDraft(performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
+      // A change that happened while the page was starting, before the storage listener existed.
+      if (!userChanged()) restoreDraft(performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
       // A page restored from the back/forward cache runs no scripts, only this event.
       addEventListener('pageshow', (event) => event.persisted && !userChanged() && restoreDraft(true));
 
@@ -407,7 +410,13 @@
           .map((t) => t.trim())
           .filter(Boolean);
         try {
-          await api('POST', '/api/tasks', { title: data.title, tags, priority: data.priority, ...(data.due && { due: data.due }) });
+          // Sent with the token the page and its form belong to, never with one that replaced it meanwhile.
+          await api(
+            'POST',
+            '/api/tasks',
+            { title: data.title, tags, priority: data.priority, ...(data.due && { due: data.due }) },
+            { Authorization: `Bearer ${pageToken}` },
+          );
           form.reset();
           sessionStorage.removeItem(DRAFT_KEY);
           updateTitleCounter();

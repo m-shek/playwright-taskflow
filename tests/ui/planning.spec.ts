@@ -213,3 +213,22 @@ test('going Back to the previous user\'s page after logout and login shows an em
   await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
 });
+
+test('a form filled for one user is never sent with another user\'s token (UI-13)', async ({ page, anonApi }) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+  const { token: secondToken } = await (await anonApi.login(second.email, second.password)).json();
+  await page.goto('/');
+  await logIn(page, first);
+  const title = uniqueTitle('Private note');
+  await page.getByLabel('Title', { exact: true }).fill(title);
+
+  // The token changes under the open form (in this tab no storage event fires), then the user submits.
+  await page.evaluate((token) => localStorage.setItem('taskflow.token', token), secondToken);
+  await page.getByRole('button', { name: 'Add task' }).click();
+
+  await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('link', { name: title })).toHaveCount(0);
+});
