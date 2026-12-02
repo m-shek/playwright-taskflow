@@ -1,5 +1,6 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../../playwright-utils/fixtures';
-import { uniqueTitle } from '../../playwright-utils/test-data';
+import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 
 // Stage 5 in the browser: due dates, the overdue badge, the summary and edit conflicts.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -113,4 +114,154 @@ test.describe('with a profile time zone', () => {
     await expect(row).toContainText('Due 2030-06-15');
     await expect(row).toContainText('Overdue');
   });
+});
+
+test('the new-task draft is dropped on logout, so the next user in the tab does not see it (UI-13)', async ({
+  page,
+  anonApi,
+  freshUser: { api },
+  signIn,
+}) => {
+  await signIn(page, api.authToken!);
+  await page.goto('/tasks.html');
+  await page.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
+  await page.getByLabel('Due date', { exact: true }).fill('2030-03-15');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+
+  const next = buildUser();
+  await anonApi.register(next);
+  await page.getByLabel('Email').fill(next.email);
+  await page.getByLabel('Password').fill(next.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByText(`Signed in as ${next.username}`)).toBeVisible();
+
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Due date', { exact: true })).toHaveValue('');
+});
+
+async function logIn(page: Page, user: { email: string; password: string; username: string }) {
+  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Password').fill(user.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByText(`Signed in as ${user.username}`)).toBeVisible();
+}
+
+test('signing out in a second tab takes the first tab off the old user draft at once (UI-13)', async ({
+  context,
+  anonApi,
+}) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+
+  const tab1 = await context.newPage();
+  await tab1.goto('/');
+  await logIn(tab1, first);
+  await tab1.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
+
+  // The first user signs out in another tab: the first tab leaves the page without being touched.
+  const tab2 = await context.newPage();
+  await tab2.goto('/tasks.html');
+  await tab2.getByRole('button', { name: 'Log out' }).click();
+  await expect(tab1.getByRole('heading', { name: 'Log in' })).toBeVisible();
+
+  // The second user signs in there; the first tab, opened again, has nothing of the first user.
+  await logIn(tab2, second);
+  await tab1.goto('/tasks.html');
+  await expect(tab1.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(tab1.getByLabel('Title', { exact: true })).toHaveValue('');
+});
+
+test('a draft is not restored once the stored token belongs to someone else, however it got there (UI-13)', async ({
+  page,
+  anonApi,
+}) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+  const { token: secondToken } = await (await anonApi.login(second.email, second.password)).json();
+  await page.goto('/');
+  await logIn(page, first);
+  await page.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
+
+  // The token is replaced without the login page, as a script or another client could do.
+  await page.evaluate((token) => localStorage.setItem('taskflow.token', token), secondToken);
+  await page.reload();
+
+  await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
+});
+
+test('going Back to the previous user\'s page after logout and login shows an empty form (UI-13)', async ({
+  page,
+  anonApi,
+}) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+  await page.goto('/');
+  await logIn(page, first);
+  await page.getByLabel('Title', { exact: true }).fill('Private note for the lawyer');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+  await logIn(page, second);
+
+  // History: tasks (first) → login → tasks (second). Two steps Back reach the first user's page.
+  await page.goBack();
+  await page.goBack();
+  await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
+});
+
+test('a form filled for one user is never sent with another user\'s token (UI-13)', async ({ page, anonApi }) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+  const { token: secondToken } = await (await anonApi.login(second.email, second.password)).json();
+  await page.goto('/');
+  await logIn(page, first);
+  const title = uniqueTitle('Private note');
+  await page.getByLabel('Title', { exact: true }).fill(title);
+
+  // The token changes under the open form (in this tab no storage event fires), then the user submits.
+  await page.evaluate((token) => localStorage.setItem('taskflow.token', token), secondToken);
+  await page.getByRole('button', { name: 'Add task' }).click();
+
+  await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('link', { name: title })).toHaveCount(0);
+});
+
+test('text typed before the page script loads stays with the user who opened the page (UI-13)', async ({
+  context,
+  anonApi,
+}) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+  const tab1 = await context.newPage();
+  await tab1.goto('/');
+  await logIn(tab1, first);
+
+  // The page script is held back: the form is on screen, nothing on the page is running yet.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await tab1.route('**/api.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await tab1.goto('/tasks.html', { waitUntil: 'commit' });
+  const title = uniqueTitle('Typed early');
+  await tab1.getByLabel('Title', { exact: true }).fill(title);
+
+  // Meanwhile the first user signs out in another tab and the second signs in.
+  const tab2 = await context.newPage();
+  await tab2.goto('/tasks.html');
+  await tab2.getByRole('button', { name: 'Log out' }).click();
+  await logIn(tab2, second);
+
+  release();
+  await expect(tab1.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(tab1.getByLabel('Title', { exact: true })).toHaveValue('');
 });

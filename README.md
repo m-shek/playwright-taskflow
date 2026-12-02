@@ -59,12 +59,22 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 | FN-08 | Share dialog loses focus, ignores Esc | Accessibility · WCAG 2.1.2, 2.4.3 | [FN-08](tests/bugs/FN-08.spec.ts) |
 | FN-09 | Task list scrolls sideways at 375 px | Responsive layout | [FN-09](tests/bugs/FN-09.spec.ts) |
 | FN-10 | Search case-sensitive, ignores tags | Partly met requirement | [FN-10](tests/bugs/FN-10.spec.ts) |
+| FN-12 | Back resets a half-filled new task | Lost input · real case: [htmx #2462](https://github.com/bigskysoftware/htmx/issues/2462) | [FN-12](tests/bugs/FN-12.spec.ts) |
+| FN-13 | Due-date sort puts undated tasks first | Empty values · real case: [naive-ui #5281](https://github.com/tusen-ai/naive-ui/issues/5281) | [FN-13](tests/bugs/FN-13.spec.ts) |
+| FN-14 | "In N days" one day short across DST | Daylight saving time · real case: [Laravel #61806](https://github.com/laravel/framework/issues/61806) | [FN-14](tests/bugs/FN-14.spec.ts) |
+| FN-15 | Phone photo avatar lies on its side (EXIF lost) | Image metadata · real case: [Advanced User Avatar](https://wordpress.org/support/topic/error-image-rotates-when-cropping/) | [FN-15](tests/bugs/FN-15.spec.ts) |
+| FN-16 | Empty due date exported as `null` | Empty values | [FN-16](tests/bugs/FN-16.spec.ts) |
+| FN-17 | `dueTo` filter drops the end date | Boundary values | [FN-17](tests/bugs/FN-17.spec.ts) |
+| FN-18 | Status filter not kept in the URL | State in the URL | [FN-18](tests/bugs/FN-18.spec.ts) |
+| FN-19 | Tab title cuts an emoji in half | Unicode | [FN-19](tests/bugs/FN-19.spec.ts) |
+| FN-20 | New due date keeps the Overdue mark | Stale derived state | [FN-20](tests/bugs/FN-20.spec.ts) |
+| FN-21 | Search ignores Unicode normalisation | Unicode | [FN-21](tests/bugs/FN-21.spec.ts) |
 
 **Isolation is verified:** with each defect switched on alone, exactly its own detector fails and all others pass. This check found two weak spots during development: the SEC-04 detector also depended on SEC-03, and SQL injection broke the search caption that the SEC-05b detector reads. Both were fixed.
 
 **The hunt cannot go green by accident:** it never reuses a running server, checks that the server runs exactly the requested defects, runs without retries, and a meta-test requires one detector per catalogued defect. These guards came from the independent review.
 
-Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–6 (37 defects) are implemented. See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
+Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). The catalogue plans 40 defects in seven stages; stages 1–6 (37 defects) are implemented, plus 10 defects modelled on bugs that reached production in real products (FN-12…FN-21; four with a verified public case). See [docs/bug-catalog.ru.md](docs/bug-catalog.ru.md).
 
 ## What is covered
 
@@ -77,7 +87,7 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: sessions and passwords | 38 | JWT claims and lifetime, edited and foreign-algorithm tokens, malformed tokens, expiry on a server with a known key, login lock with Retry-After, lock per account, normalised e-mails, password change, one-time reset links, outbox only in development |
 | API: attachments | 39 | Four types round-trip byte for byte, download headers, non-ASCII names, type checked by content, size and count limits, bad names, viewer and editor rights, access re-checked after a slow upload, files on disk under generated names and removed with the task, parallel uploads cannot exceed the limit, a task deleted mid-upload leaves no files |
 | API: avatar by URL | 31 | PNG and JPEG from a local image stand, type from the bytes, 1 MB limit, redirects not followed, eleven internal addresses refused before connecting (loopback, IPv6, decimal and hex IPs, mapped IPv6, cloud metadata), bad schemes and credentials, a dropped connection and a byte-by-byte trickle end in 422 instead of a hang, a session that ends during the download stores nothing |
-| API: due dates, summary, plan, versions | 45 | Calendar dates incl. leap years, sorting by due with undated last, completion percent rounding, overdue rules, "today" by parameter, profile or UTC, profile time zone, the 50-task limit, ETag and If-Match: current, outdated, future, malformed and parallel versions |
+| API: due dates, summary, plan, versions | 46 | Calendar dates incl. leap years, sorting by due with undated last, the `dueTo` filter, completion percent rounding, overdue rules, "today" by parameter, profile or UTC, profile time zone, the 50-task limit, ETag and If-Match: current, outdated, future, malformed and parallel versions |
 | API: security log | 17 | Logins, failures with the reason, lock, logout, password change and reset, blocking, admin role, denied admin access; no passwords, tokens or reset links in the log; huge e-mails cut; admin-only, newest first, filters and validation |
 | API: errors, headers, CORS, v0 | 20 | A 500 gives only a message and an id, the details reach the server log under that id; CSP with the hash of each page's script; X-Frame-Options, nosniff, Referrer-Policy; CORS for the app's own origin only, look-alike origins refused; every `/api/v0` route is 410 |
 | API: admin | 5 | User list with task counts, blocking revokes sessions and login, self-block refused |
@@ -85,15 +95,15 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
 | Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
-| UI | 50 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| UI | 58 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, the new-task draft (with a real back/forward cache restore), edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
 | Real findings | 34 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
 | Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
-| Bug detectors | 37 | One per planted defect (table above) |
+| Bug detectors | 47 | One per planted defect (table above) |
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-484 tests in total.
+503 tests in total.
 
 ## How it is built
 

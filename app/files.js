@@ -43,6 +43,26 @@ export function sniff(data) {
   return null;
 }
 
+/**
+ * Removes the APP1–APP15 and comment segments of a JPEG (EXIF, XMP, camera notes).
+ * The EXIF Orientation tag lives in APP1 too, so a phone photo loses its rotation.
+ * Used only by the planted defect FN-15. Malformed data is returned unchanged.
+ */
+export function stripJpegMetadata(data) {
+  if (sniff(data) !== 'image/jpeg') return data;
+  const kept = [data.subarray(0, 2)];
+  let pos = 2;
+  while (pos + 4 <= data.length && data[pos] === 0xff) {
+    const marker = data[pos + 1];
+    if (marker === 0xda) break; // start of scan: the image data follows
+    const end = pos + 2 + data.readUInt16BE(pos + 2);
+    if (end > data.length) return data;
+    if (!((marker >= 0xe1 && marker <= 0xef) || marker === 0xfe)) kept.push(data.subarray(pos, end));
+    pos = end;
+  }
+  return Buffer.concat([...kept, data.subarray(pos)]);
+}
+
 function isPlainText(data) {
   if (data.includes(0)) return false;
   try {

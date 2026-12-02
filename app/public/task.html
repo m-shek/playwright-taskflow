@@ -17,6 +17,15 @@
       <section class="card" id="task-card" hidden>
         <h1 id="task-title"></h1>
         <p class="hint" id="task-meta"></p>
+        <p class="hint" id="task-due" data-testid="task-due"></p>
+        <p class="alert" role="alert" id="due-error" hidden></p>
+        <form id="due-form" novalidate hidden>
+          <div class="field">
+            <label for="due-input">Due date</label>
+            <input id="due-input" name="due" type="date" />
+          </div>
+          <button type="submit" class="secondary" disabled data-enable-when-ready>Save date</button>
+        </form>
         <p class="hint" id="task-access"></p>
       </section>
 
@@ -84,7 +93,8 @@
     <script type="module">
       import { api, session, showError, enabledBugs, markReady } from '/api.js';
       import { renderMarkup, renderMarkupUnsafe } from '/markup.js';
-      import { countChars, checkLength } from '/text.js';
+      import { countChars, checkLength, truncateChars } from '/text.js';
+      import { isOverdue, todayIn } from '/dates.js';
       import { modal } from '/modal.js';
 
       // R-06: remember where the visitor wanted to go; the login page returns here.
@@ -97,15 +107,42 @@
       const taskId = new URLSearchParams(location.search).get('id') ?? '';
       let me;
       let access;
+      let current;
+      const TAB_TITLE_MAX = 30;
+
+      // FR-17.5: the date and the Overdue mark are drawn together, so a new date recomputes the mark.
+      function showDue(task) {
+        const line = document.getElementById('task-due');
+        const date = document.createElement('span');
+        date.id = 'task-due-date';
+        date.textContent = task.due ? `Due ${task.due}` : 'No due date';
+        line.replaceChildren(date);
+        const today = todayIn(me.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+        if (isOverdue(task, today)) {
+          const badge = document.createElement('span');
+          badge.className = 'overdue';
+          badge.textContent = 'Overdue';
+          line.append(' ', badge);
+        }
+      }
 
       async function loadTask() {
         const { task, access: level } = await api('GET', `/api/tasks/${encodeURIComponent(taskId)}`);
         access = level;
-        document.title = `${task.title} · TaskFlow`;
+        current = task;
+        // UI-14: a long title is shortened in the tab by visible characters.
+        // [FN-19] Cut by UTF-16 code units: an emoji on the border is split and shows as "�". Unicode
+        const tabTitle = bugs.includes('FN-19')
+          ? task.title.length > TAB_TITLE_MAX ? `${task.title.slice(0, TAB_TITLE_MAX)}…` : task.title
+          : truncateChars(task.title, TAB_TITLE_MAX);
+        document.title = `${tabTitle} · TaskFlow`;
         document.getElementById('task-title').textContent = task.title;
         const tags = task.tags.length ? ` · tags: ${task.tags.join(', ')}` : '';
         document.getElementById('task-meta').textContent =
           `Priority: ${task.priority} · ${task.done ? 'Done' : 'Open'}${tags}`;
+        showDue(task);
+        document.getElementById('due-input').value = task.due ?? '';
+        document.getElementById('due-form').hidden = access === 'viewer';
         document.getElementById('task-access').textContent = `Your access: ${access}`;
         document.getElementById('task-card').hidden = false;
         document.getElementById('comments-card').hidden = false;
@@ -306,6 +343,22 @@
           await loadShares();
         } catch (err) {
           showError(error, err.message);
+        }
+      });
+
+      document.getElementById('due-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const error = document.getElementById('due-error');
+        showError(error, '');
+        const due = document.getElementById('due-input').value || null;
+        try {
+          const { task } = await api('PATCH', `/api/tasks/${encodeURIComponent(taskId)}`, { due }, { 'If-Match': `"${current.version}"` });
+          current = task;
+          // [FN-20] Only the date text is replaced: the Overdue mark computed on load stays. Stale derived state
+          if (bugs.includes('FN-20')) document.getElementById('task-due-date').textContent = task.due ? `Due ${task.due}` : 'No due date';
+          else showDue(task);
+        } catch (err) {
+          showError(error, err.status === 409 ? 'This task was changed elsewhere. Reload the page and try again.' : err.message);
         }
       });
 

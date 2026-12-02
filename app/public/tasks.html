@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>My tasks · TaskFlow</title>
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/page-token.js"></script>
   </head>
   <body>
     <header>
@@ -91,11 +92,13 @@
     </dialog>
 
     <script type="module">
-      import { api, session, showError, enabledBugs, markReady } from '/api.js';
+      import { api, session, DRAFT_KEY, TOKEN_KEY, draftOwner, showError, enabledBugs, markReady } from '/api.js';
       import { countChars, checkLength } from '/text.js';
-      import { isOverdue, todayIn } from '/dates.js';
+      import { daysBetween, isOverdue, todayIn } from '/dates.js';
 
       if (!session.token) location.replace('/');
+      // UI-13: the page is built for the token it was opened with (read in <head>, before the form existed).
+      const pageToken = window.taskflowPageToken ?? null;
 
       const bugs = await enabledBugs;
       // R-05: search, filter and page live in the address, so Back and shared links restore them.
@@ -122,7 +125,9 @@
 
       function syncUrl() {
         const url = new URL(location.href);
-        for (const [key, value] of [['q', query], ['status', filter === 'all' ? '' : filter], ['page', page > 1 ? String(page) : '']]) {
+        const state = [['q', query], ['status', filter === 'all' ? '' : filter], ['page', page > 1 ? String(page) : '']];
+        // [FN-18] The status filter is kept only in memory: a copied link or a reload shows all tasks. State in the URL
+        for (const [key, value] of bugs.includes('FN-18') ? state.filter(([key]) => key !== 'status') : state) {
           if (value) url.searchParams.set(key, value);
           else url.searchParams.delete(key);
         }
@@ -160,6 +165,45 @@
         return tags.length > 5 ? 'At most 5 tags are allowed' : tooLong ? 'Each tag must be at most 20 characters' : '';
       }
       tagsInput.addEventListener('input', updateTagsCounter);
+
+      // UI-13: a half-typed task survives leaving the page and coming Back (sessionStorage = this tab only).
+      // Once another tab signs out or in, everything on this page (the form, the list, the name) belongs
+      // to someone else: drop the draft and load the page again.
+      function userChanged() {
+        if (session.token === pageToken) return false;
+        sessionStorage.removeItem(DRAFT_KEY);
+        location.reload();
+        return true;
+      }
+      addEventListener('storage', (event) => (event.key === TOKEN_KEY || event.key === null) && userChanged());
+      const shownFor = await draftOwner(pageToken);
+      const saveDraft = () =>
+        userChanged() ||
+        (shownFor && sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ owner: shownFor, values: Object.fromEntries(new FormData(form)) })));
+      form.addEventListener('input', saveDraft);
+      form.addEventListener('change', saveDraft);
+      function restoreDraft(fromHistory) {
+        // [FN-12] The form is reset to defaults when the page is shown again: Back loses what was typed. Lost input
+        if (bugs.includes('FN-12')) form.reset();
+        else {
+          const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? 'null');
+          // A draft saved under another token is dropped. Coming Back through history, the browser may
+          // have put the old values back itself, so the form is emptied too. On a plain load the fields
+          // can hold only what this user typed while the page started (R-09), so they are left alone.
+          if (draft && shownFor && draft.owner === shownFor) {
+            for (const [name, value] of Object.entries(draft.values)) if (form.elements[name]) form.elements[name].value = value;
+          } else {
+            if (draft) sessionStorage.removeItem(DRAFT_KEY);
+            if (fromHistory) form.reset();
+          }
+        }
+        updateTitleCounter();
+        updateTagsCounter();
+      }
+      // A change that happened while the page was starting, before the storage listener existed.
+      if (!userChanged()) restoreDraft(performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
+      // A page restored from the back/forward cache runs no scripts, only this event.
+      addEventListener('pageshow', (event) => event.persisted && !userChanged() && restoreDraft(true));
 
       // R-07: deleting a task is irreversible, so it is confirmed in a modal dialog.
       const confirmDialog = document.getElementById('confirm-delete');
@@ -232,6 +276,12 @@
           const due = document.createElement('span');
           due.className = 'due';
           due.textContent = `Due ${task.due}`;
+          // FR-17.4: an open task with a future date shows how many calendar days are left.
+          // [FN-14] Days counted as hours between local midnights / 24: the spring DST day has 23 hours. Daylight saving time
+          const left = bugs.includes('FN-14')
+            ? Math.floor((new Date(`${task.due}T00:00`) - new Date(`${today()}T00:00`)) / 86_400_000)
+            : daysBetween(today(), task.due);
+          if (!task.done && left > 0) due.textContent += ` · in ${left} ${left === 1 ? 'day' : 'days'}`;
           title.append(due);
           if (isOverdue(task, today())) {
             const badge = document.createElement('span');
@@ -344,6 +394,7 @@
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (userChanged()) return;
         showError(error, '');
         if (updateTitleCounter()) {
           showError(error, `Title must be at most ${TITLE_MAX} characters`);
@@ -360,8 +411,15 @@
           .map((t) => t.trim())
           .filter(Boolean);
         try {
-          await api('POST', '/api/tasks', { title: data.title, tags, priority: data.priority, ...(data.due && { due: data.due }) });
+          // Sent with the token the page and its form belong to, never with one that replaced it meanwhile.
+          await api(
+            'POST',
+            '/api/tasks',
+            { title: data.title, tags, priority: data.priority, ...(data.due && { due: data.due }) },
+            { Authorization: `Bearer ${pageToken}` },
+          );
           form.reset();
+          sessionStorage.removeItem(DRAFT_KEY);
           updateTitleCounter();
           updateTagsCounter();
           await loadTasks();

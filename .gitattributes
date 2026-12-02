@@ -1,0 +1,5 @@
+# Pages are served with a CSP hash of their inline script; browsers hash it with LF line ends,
+# so CRLF checkouts (core.autocrlf=true on Windows) would block every page script.
+* text=auto eol=lf
+*.png binary
+*.jpg binary

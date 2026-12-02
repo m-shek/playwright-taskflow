@@ -40,6 +40,16 @@ export const CATALOG = {
   'FN-08': 'The share dialog does not keep focus inside and does not close with Esc (WCAG 2.1.2, 2.4.3)',
   'FN-09': 'Task rows do not wrap: the list scrolls sideways at 375 px',
   'FN-10': 'Search is case-sensitive and ignores tags',
+  'FN-12': 'Back to the task list resets the half-filled new-task form',
+  'FN-13': 'Sorting by due date puts tasks without a date first',
+  'FN-14': '"Due in N days" is one day short across the spring DST change',
+  'FN-15': 'JPEG avatars lose the EXIF orientation: phone photos lie on their side',
+  'FN-16': 'CSV export writes "null" for an empty due date',
+  'FN-17': 'The dueTo filter leaves out tasks due on the end date',
+  'FN-18': 'The status filter is not kept in the URL',
+  'FN-19': 'The tab title cuts an emoji in half (UTF-16 slice)',
+  'FN-20': 'A new due date does not clear the Overdue mark until reload',
+  'FN-21': 'Search ignores Unicode normalisation: "café" typed two ways does not match',
 };
 
 export function parseBugs(value = '') {

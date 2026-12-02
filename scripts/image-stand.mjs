@@ -13,6 +13,21 @@ const PNG = Buffer.from(
 );
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 0x20), Buffer.from([0xff, 0xd9])]);
 
+// A real 32×16 JPEG (red left half, blue right half), as a phone camera stores it: the pixels
+// are landscape and an EXIF Orientation tag 6 says "rotate 90° clockwise to view" (FN-15).
+const LANDSCAPE_JPEG = Buffer.from(
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAQACADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAABwYI/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AnAE8YUqA0EDn/9k=',
+  'base64',
+);
+// APP1 "Exif": big-endian TIFF header, one IFD entry 0x0112 Orientation = 6.
+const EXIF_ROTATE_90 = Buffer.from([
+  0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00,
+  0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08,
+  0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00,
+]);
+const PHONE_JPEG = Buffer.concat([LANDSCAPE_JPEG.subarray(0, 2), EXIF_ROTATE_90, LANDSCAPE_JPEG.subarray(2)]);
+
 /** Probe id → number of requests: tells a test whether the app made a server-side request. */
 const probes = new Map();
 /** Held id → sends the delayed answer of /held/<id>.png. */
@@ -21,6 +36,8 @@ const waiting = new Map();
 const routes = {
   '/avatar.png': (res) => image(res, 'image/png', PNG),
   '/avatar.jpg': (res) => image(res, 'image/jpeg', JPEG),
+  // A phone photo: 32×16 pixels with EXIF Orientation 6, viewed as 16×32 (FN-15).
+  '/phone-photo.jpg': (res) => image(res, 'image/jpeg', PHONE_JPEG),
   // A real PNG with a wrong header: the type must come from the bytes.
   '/png-as-text': (res) => image(res, 'text/plain', PNG),
   // HTML that claims to be an image (SEC-07b).

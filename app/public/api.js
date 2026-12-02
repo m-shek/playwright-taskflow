@@ -1,12 +1,27 @@
 // Thin client for the TaskFlow API. The session token is kept in localStorage.
 
-const TOKEN_KEY = 'taskflow.token';
+export const TOKEN_KEY = 'taskflow.token';
+// UI-13: the new-task draft belongs to one session token. It is stored with that token's owner mark
+// and shown only while the same token is in use; a login or logout in this tab also drops it.
+export const DRAFT_KEY = 'taskflow:new-task-draft';
+
+/**
+ * The draft's owner mark: SHA-256 of the whole token, so nothing of the token can be read back from
+ * it and two logins never share one. Null where Web Crypto is unavailable (plain HTTP on another
+ * host): drafts are then not kept at all rather than kept unbound.
+ */
+export async function draftOwner(token) {
+  if (!token || !crypto.subtle) return null;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 export const session = {
   get token() {
     return localStorage.getItem(TOKEN_KEY);
   },
   set token(value) {
+    sessionStorage.removeItem(DRAFT_KEY);
     if (value) localStorage.setItem(TOKEN_KEY, value);
     else localStorage.removeItem(TOKEN_KEY);
   },
@@ -14,7 +29,9 @@ export const session = {
 
 export async function api(method, path, body, extraHeaders = {}) {
   const headers = { 'Content-Type': 'application/json', ...extraHeaders };
-  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  // A caller may pin the token it already checked (UI-13); otherwise the current one is used.
+  const pinned = Object.keys(headers).some((name) => name.toLowerCase() === 'authorization');
+  if (session.token && !pinned) headers.Authorization = `Bearer ${session.token}`;
   const res = await fetch(path, {
     method,
     headers,

@@ -28,5 +28,19 @@ export function todayIn(timeZone, now = Date.now()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
+/** Calendar date YYYY-MM-DD → milliseconds at its UTC midnight. */
+function utcMidnight(value) {
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getTime();
+}
+
+/**
+ * FR-17.4: whole calendar days from one date to another. Counted on UTC midnights,
+ * where every day has 24 hours, so a daylight-saving change does not shorten a day.
+ */
+export const daysBetween = (from, to) => Math.round((utcMidnight(to) - utcMidnight(from)) / 86_400_000);
+
 /** FR-17.2: overdue when open and due before today; a task due today is not overdue. */
 export const isOverdue = (task, today) => !task.done && Boolean(task.due) && task.due < today;
