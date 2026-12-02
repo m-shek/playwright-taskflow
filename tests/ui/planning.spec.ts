@@ -232,3 +232,36 @@ test('a form filled for one user is never sent with another user\'s token (UI-13
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
   await expect(page.getByRole('link', { name: title })).toHaveCount(0);
 });
+
+test('text typed before the page script loads stays with the user who opened the page (UI-13)', async ({
+  context,
+  anonApi,
+}) => {
+  const [first, second] = [buildUser(), buildUser()];
+  await anonApi.register(first);
+  await anonApi.register(second);
+  const tab1 = await context.newPage();
+  await tab1.goto('/');
+  await logIn(tab1, first);
+
+  // The page script is held back: the form is on screen, nothing on the page is running yet.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await tab1.route('**/api.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await tab1.goto('/tasks.html', { waitUntil: 'commit' });
+  const title = uniqueTitle('Typed early');
+  await tab1.getByLabel('Title', { exact: true }).fill(title);
+
+  // Meanwhile the first user signs out in another tab and the second signs in.
+  const tab2 = await context.newPage();
+  await tab2.goto('/tasks.html');
+  await tab2.getByRole('button', { name: 'Log out' }).click();
+  await logIn(tab2, second);
+
+  release();
+  await expect(tab1.getByText(`Signed in as ${second.username}`)).toBeVisible();
+  await expect(tab1.getByLabel('Title', { exact: true })).toHaveValue('');
+});

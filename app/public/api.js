@@ -6,14 +6,14 @@ export const TOKEN_KEY = 'taskflow.token';
 export const DRAFT_KEY = 'taskflow:new-task-draft';
 
 /**
- * Who a token belongs to, for comparing, not for signing in: the claims part of the JWT (user id and
- * session id, unique per login). Compared exactly, so two logins never share a mark; without the
- * signature it is not a credential. Anything that is not a JWT is used whole.
+ * The draft's owner mark: SHA-256 of the whole token, so nothing of the token can be read back from
+ * it and two logins never share one. Null where Web Crypto is unavailable (plain HTTP on another
+ * host): drafts are then not kept at all rather than kept unbound.
  */
-export function draftOwner(token) {
-  if (!token) return '';
-  const parts = token.split('.');
-  return parts.length === 3 ? parts[1] : token;
+export async function draftOwner(token) {
+  if (!token || !crypto.subtle) return null;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export const session = {
@@ -30,7 +30,8 @@ export const session = {
 export async function api(method, path, body, extraHeaders = {}) {
   const headers = { 'Content-Type': 'application/json', ...extraHeaders };
   // A caller may pin the token it already checked (UI-13); otherwise the current one is used.
-  if (session.token && !headers.Authorization) headers.Authorization = `Bearer ${session.token}`;
+  const pinned = Object.keys(headers).some((name) => name.toLowerCase() === 'authorization');
+  if (session.token && !pinned) headers.Authorization = `Bearer ${session.token}`;
   const res = await fetch(path, {
     method,
     headers,
