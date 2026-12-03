@@ -1,4 +1,4 @@
-// Planted defects for the bug-hunting demo. See docs/bug-catalog.ru.md.
+// Planted defects for the bug-hunting demo. See docs/bug-catalog.md.
 // Every defect is off by default and is switched on individually:
 //   BUGS=SEC-01,FN-02 npm start      or      BUGS=all npm start
 
