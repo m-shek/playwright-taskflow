@@ -1,3 +1,143 @@
+**English** · [Русский](#ru)
+
+# TaskFlow 2.0 — defect catalogue
+
+Each defect is planted in the application on purpose, is off by default and is switched on separately (`BUGS=SEC-01`). A letter suffix (`SEC-10a`) marks a variant within a group: the requirements name the group, and each variant is switched separately. Each one has a detector test and manual reproduction steps. Requirements for the mode are in [requirements-v2.ru.md](requirements-v2.ru.md), sections 2 and 4.
+
+**Registries**
+- [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
+- [OWASP API Security Top 10:2023](https://api-security.owasp.org/editions/2023/en/0x11-t10): API1 BOLA, API2 Broken Authentication, API3 BOPLA, API4 Unrestricted Resource Consumption, API5 BFLA, API6 Unrestricted Access to Sensitive Business Flows, API7 SSRF, API8 Security Misconfiguration, API9 Improper Inventory Management, API10 Unsafe Consumption of APIs.
+- [CWE](https://cwe.mitre.org/): weakness identifier.
+
+> The mapping of a defect to an OWASP category is ours, by the meaning of the category. Official CWE-to-category mapping tables may place individual CWEs differently.
+
+## 1. Vulnerabilities (SEC)
+
+| ID | Defect when on | Feature | OWASP 2025 | API 2023 | CWE | How the detector catches it |
+| --- | --- | --- | --- | --- | --- | --- |
+| SEC-01 | Search pastes `q` into the SQL string | Search FR-11.1 | A05 | — | 89 | `q=' OR 1=1 --` returns another user's tasks |
+| SEC-02a | A `viewer` can modify a task | Sharing FR-14.1 | A01 | API1 | 285 | PATCH from a `viewer` must give 403, the task does not change |
+| SEC-02b | Revoked sharing keeps working | Sharing FR-14.3 | A01 | API1 | 639 | After revocation, GET of the shared task must give 404 |
+| SEC-03 | `/api/admin/users` checks only sign-in, not the role | Admin FR-12.2 | A01 | API5 | 862 | A regular user gets 403, not the list |
+| SEC-04 | `PATCH /api/me` accepts the `role` field | Profile FR-13.1 | A01 | API3 | 915 | After `{"role":"admin"}` the admin area stays closed |
+| SEC-05a | A comment is rendered via `innerHTML` | Comments FR-15.2 | A05 | — | 79 | `<img src=x onerror=…>` does not run: the page gets no mark from the script, the text is shown literally |
+| SEC-05b | The search string is inserted into "Results for …" as HTML | Search FR-11.4 | A05 | — | 79 | The same for `?q=` in the address |
+| SEC-06 | The user list and `/api/me` return `hash` and `salt` | Admin FR-12.4 | A01 | API3 | 200 | The response has no `hash`, `salt` or `password` keys at any depth |
+| SEC-07a | The avatar is fetched from any address, including `127.0.0.1` | Avatar FR-13.3 | A01 | API7 | 918 | The URL `http://localhost:<stand port>/probe/…` is refused with 422, and the stand's local service gets no request |
+| SEC-07b | The avatar type is taken from the remote server's response without a check | Avatar FR-13.3 | A08 | API10 | 345 | The test server returns HTML with `Content-Type: image/png`; the avatar is refused |
+| SEC-08 | Upload accepts `.html` and `.svg` and serves them inline | Attachments FR-16.1 | A06 | — | 434 | The HTML file is refused; otherwise the response has `attachment` and `nosniff` |
+| SEC-09 | Download builds the path from the original file name | Attachments FR-16.2 | A01 | — | 22 | An attachment named `../<another task>/secret.txt` returns its own bytes on download, not the other file |
+| SEC-10a | A JWT with `alg: none` is accepted | Session FR-21.3 | A04 | API2 | 347 | A forged unsigned token gives 401 |
+| SEC-10b | The JWT key is hard-coded (`secret`) | Session FR-21.2 | A04 | API2 | 321 | A token signed with the key `secret` gives 401 |
+| SEC-10c | The password reset token is reusable and never expires | Reset FR-19.2 | A07 | API2 | 640 | Reusing the token gives 400 |
+| SEC-10d | A password change does not invalidate other sessions | Profile FR-13.2 | A07 | API2 | 613 | The old token of the second session gives 401 |
+| SEC-11a | No limit on sign-in attempts | Sign-in FR-21.1 | A07 | API4 | 307 | The 6th wrong attempt gives 429 |
+| SEC-11b | Password reset answers 404 for an unknown e-mail | Reset FR-19.1 | A07 | API2 | 204 | Responses for a known and an unknown e-mail are the same |
+| SEC-12 | Export does not escape `=`, `+`, `-`, `@` | Export FR-20.2 | A05 | — | 1236 | A task `=HYPERLINK(…)` starts with `'` in the CSV |
+| SEC-13 | `?next=` after sign-in accepts an external address | Sign-in FR-21.4 | A01 | — | 601 | `?next=https://evil.example` leads to `/tasks.html`. The external address is not opened: the request is intercepted with `page.route` |
+| SEC-14a | Failed sign-ins are not logged | Log FR-22.1 | A09 | — | 778 | After a wrong password the log has a `login_failed` event |
+| SEC-14b | The log stores the sign-in request body with the password | Log FR-22.2 | A09 | — | 532 | The log does not contain the test's password |
+| SEC-15 | A 500 error returns the stack and SQL | Errors FR-22.3 | A10 | API8 | 209 | The response of `GET /api/dev/fail` (the route exists only with `DEV_FAULTS=1`) has no `at `, `SELECT`, table name or file paths |
+| SEC-16 | CORS echoes any `Origin` with `credentials`; no `X-Frame-Options` and CSP | Headers FR-22.4 | A02 | API8 | 942, 1021 | A script on a page of another origin (a stand on another port) cannot read the API response, and the app is not shown in its frame |
+| SEC-17 | The old `/api/v0/tasks/:id` works without an owner check | Versions FR-23.1 | A01 | API9 | 862 | `/api/v0/...` answers 410 |
+| SEC-18 | Tag validation is vulnerable to ReDoS | Tags (spec 1.0, FR-3.3) | A06 | API4 | 1333 | A tag of 30 `a` characters and `!` is processed in under 200 ms |
+| SEC-19 | `pageSize` is not limited | Pagination FR-11.3 | A06 | API4 | 770 | `pageSize=100000` gives 422 |
+
+## 2. Functional defects (FN)
+
+Source of the types: training apps with planted bugs (Basic Calculator, Quackulator, Academy Bugs) and common defect classes from test design.
+
+| ID | Defect when on | Feature | Defect class | Registry | How the detector catches it |
+| --- | --- | --- | --- | --- | --- |
+| FN-01 | Off by one: the last task is on no page | Pagination FR-11.3 | Boundary values | — | 21 tasks with `pageSize=10`: the pages together hold all 21, no repeats |
+| FN-02 | Priority sorted alphabetically (high, low, medium) | Sorting FR-11.2 | Comparison logic | — | Order `high, medium, low` |
+| FN-03 | Overdue is decided in UTC, not in the user's time zone | Due dates FR-17.2 | Dates and time zones | — | `timezoneId: 'America/Los_Angeles'`, clock set via `page.clock` to 22:30 local time (already the next day in UTC): a task due "today" is not marked overdue, "yesterday" is |
+| FN-04a | Completion percent for zero tasks is `NaN` (`null` in JSON, "null%" on the page) | Summary FR-17.3 | Division by zero | CWE-369 | A new account sees `0%` |
+| FN-04b | The percent is rounded down (2 of 3 → 66%) | Summary FR-17.3 | Rounding | CWE-682 | 2 of 3 shows `67%` |
+| FN-05 | The 50-task limit is bypassed with parallel requests | Plan FR-18.2 | Race, business logic | API6, CWE-362 | 49 tasks + 10 simultaneous POSTs: exactly 50 tasks |
+| FN-06 | Blocking does not invalidate tokens already issued | Admin FR-12.3 | Session state | A07, CWE-613 | After blocking the old token gives 401 |
+| FN-07 | `If-Match` is ignored, the last request silently overwrites | Versions FR-18.3 | Lost update | CWE-362 | A second PATCH with the old version gives 409 |
+| FN-08 | The share dialog does not keep focus and does not close on `Esc` | Accessibility UI-11 | Accessibility | WCAG 2.1.2, 2.4.3 | Tab cycles inside the dialog; `Esc` closes it and returns focus to the button |
+| FN-09 | The task table scrolls sideways at 375 px | Layout UI-12 | Responsiveness | — | Viewport 375×812: `scrollWidth <= clientWidth` |
+| FN-10 | Search is case-sensitive and does not search tags | Search FR-11.1 | Partly met requirement | — | `q=RELEASE` finds the task `release notes` and the task tagged `release` |
+| FN-11 | A double click on "Add task" creates two tasks | Task form (spec 1.0) | Double submit | — | `dblclick` on the button: exactly one task with that title in the API |
+
+### 2.1. Defects from real cases (FN-12…FN-21)
+
+Selected from research into common bugs that reached production (50 items, a DeepSeek answer with search, links checked by hand): the feature exists in the app, and the root cause does not repeat the catalogue above. The "Real case" column has only links opened and checked on 02.12.2026; where there is no public case, it says so.
+
+| ID | Defect when on | Feature | Defect class | Real case | How the detector catches it |
+| --- | --- | --- | --- | --- | --- |
+| FN-12 | Back resets a half-filled new task | Task form UI-13 | Lost input | [htmx #2462](https://github.com/bigskysoftware/htmx/issues/2462), 2024: checkboxes reset after Back | Fill in the form → open a task → `goBack()`: all four fields are in place |
+| FN-13 | `sort=due` puts undated tasks first | Sorting FR-11.2 | Empty values | [naive-ui #5281](https://github.com/tusen-ai/naive-ui/issues/5281), 2023: sorting broke on `null` | `sort=due&order=asc`: the undated task is last |
+| FN-14 | "in N days" is one day short across the switch to daylight saving time | Due dates FR-17.4 | Daylight saving time | [Laravel #61806](https://github.com/laravel/framework/issues/61806), 2026: a schedule when the UTC offset changes in Europe/Berlin | `timezoneId: 'Europe/Berlin'`, `page.clock` on 30.03.2030: `in 3 days` until 2 April |
+| FN-15 | A JPEG avatar loses its EXIF orientation: a phone photo lies on its side | Avatar FR-13.4 | Image metadata | [Advanced User Avatar](https://wordpress.org/support/topic/error-image-rotates-when-cropping/) for WordPress, 2025 | A 32×16 JPEG with Orientation 6 from the stand: the browser decodes the saved file as 16×32 |
+| FN-16 | An empty due date is written as `null` in the CSV | Export FR-20.3 | Empty values | common, no case found | The `due` cell of an undated task is empty |
+| FN-17 | `dueTo` does not include the last day | Filter FR-11.5 | Boundary values | common, no case found | Due dates 4, 5, 6 May and `dueTo=2030-05-05`: 4 and 5 May found |
+| FN-18 | The status filter is not kept in the address | List R-05 | State in the URL | common, no case found | Filter "Open" → the address in a new tab: "Open" is pressed, one task |
+| FN-19 | The tab title cuts an emoji in half | Task page UI-14 | Unicode | common, no case found | 👍🏽 as the 30th character: title `…👍🏽… · TaskFlow` without "�" |
+| FN-20 | A new due date does not clear "Overdue" until reload | Task page FR-17.5 | Stale derived state | common, no case found | Due date 2000-01-01 → 2099-12-31: no "Overdue" mark |
+| FN-21 | Search without Unicode normalisation | Search FR-11.1 | Unicode | common, no case found | `café` in NFC and NFD: each query finds both tasks |
+
+## 3. Registry coverage
+
+| Category | Defects | Status |
+| --- | --- | --- |
+| A01 Broken Access Control | SEC-02a/b, 03, 04, 06, 07a, 09, 13, 17 | Covered |
+| A02 Security Misconfiguration | SEC-16 | Covered |
+| A03 Software Supply Chain Failures | — | Not planted. Process control in CI (section 4) |
+| A04 Cryptographic Failures | SEC-10a, 10b | Covered |
+| A05 Injection | SEC-01, 05a/b, 12 | Covered |
+| A06 Insecure Design | SEC-08, 18, 19 | Covered |
+| A07 Authentication Failures | SEC-10c/d, 11a/b; FN-06 | Covered |
+| A08 Software or Data Integrity Failures | SEC-07b | Partly |
+| A09 Logging & Alerting Failures | SEC-14a/b | Covered |
+| A10 Mishandling of Exceptional Conditions | SEC-15; real defects of 1.0 (section 5) | Covered |
+| API1–API10 | API1: 02a/b · API2: 10a–d, 11b · API3: 04, 06 · API4: 11a, 18, 19 · API5: 03 · API6: FN-05 · API7: 07a · API8: 15, 16 · API9: 17 · API10: 07b | All 10 covered |
+
+## 4. A03: supply chain without a planted defect
+
+A vulnerable dependency must not be planted in a public repository. Instead, in CI:
+- `npm ci` fails if `package-lock.json` does not match `package.json`;
+- `npm audit --audit-level=high` blocks the build on a known vulnerability;
+- GitHub Actions are pinned to versions, Dependabot is on for `npm` and `github-actions`.
+
+## 5. Real defects found by the tests of version 1.0
+
+These bugs were **not planted on purpose**: the tests found them. They are kept apart from the catalogue so that the demo and real findings do not mix.
+
+| Defect | How it was found | Fix |
+| --- | --- | --- |
+| Valid JSON that is not an object (`"text"`, `[]`) got 422 instead of 400 | API test for a malformed body (Claude) | Body type check, 400 |
+| A body over 100 KB gave 500 instead of 413 | Size boundary test (Codex) | Separate handling of the exceeded limit |
+| A UTF-8 body was counted in characters, not bytes: 100,002 bytes passed with 201 | Boundary test on multi-byte text (Codex) | Count bytes |
+| Tasks with the same creation time came oldest first | Task order test (Codex) | Stable reverse insertion order |
+
+## 6. Manual report format
+
+Each defect has a bug-bounty style report in `docs/bugs/<ID>.md`:
+
+```
+Title: [SEC-04] Privilege escalation via mass assignment in PATCH /api/me
+Registry: OWASP A01:2025 · API3:2023 · CWE-915
+Severity: high — any user becomes an administrator
+Preconditions: BUGS=SEC-04, regular user
+Steps:
+  1. POST /api/login → token
+  2. PATCH /api/me  {"displayName":"x","role":"admin"}
+  3. GET /api/admin/users
+Expected: step 2 ignores role, step 3 returns 403
+Actual: step 3 returns 200 and the user list
+Impact: full access to all users' data
+Recommendation: an explicit list of allowed fields (FR-13.1)
+Test: tests/bugs/SEC-04.spec.ts
+```
+
+---
+
+<a id="ru"></a>
+[English](#taskflow-20--defect-catalogue) · **Русский**
+
 # TaskFlow 2.0 — каталог дефектов
 
 Каждый дефект встроен в приложение намеренно, по умолчанию выключен и включается отдельно (`BUGS=SEC-01`). Буквенный суффикс (`SEC-10a`) обозначает вариант внутри группы: в требованиях указана группа, а переключается каждый вариант отдельно. У каждого есть тест-детектор и шаги ручного воспроизведения. Требования к режиму описаны в [requirements-v2.ru.md](requirements-v2.ru.md), разделы 2 и 4.
