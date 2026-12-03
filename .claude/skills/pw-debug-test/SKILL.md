@@ -1,8 +1,10 @@
 ---
 name: pw-debug-test
-description: Find out why a Playwright test fails, locally or in GitHub Actions, using the error, the trace and the app source. Use when a test is red or flaky.
+description: Find out why a Playwright test fails, locally or in GitHub Actions, using the error, the trace and the app source. Use when a test is red or flaky. / Разобраться, почему падает тест Playwright, локально или в GitHub Actions.
 argument-hint: <test title or file, or "ci" for the latest failed workflow run>
 ---
+
+**English** · [Русский](#ru)
 
 # Debug a failing Playwright test
 
@@ -32,3 +34,37 @@ argument-hint: <test title or file, or "ci" for the latest failed workflow run>
 - Change the smallest thing that removes the cause. Never add `waitForTimeout` or loosen an assertion to hide a symptom.
 - Run the test, then `--repeat-each=5`, then the whole project.
 - Report the cause with the evidence (error line, trace step, request), the fix and the run output.
+
+---
+
+<a id="ru"></a>
+[English](#debug-a-failing-playwright-test) · **Русский**
+
+# Отладка упавшего теста Playwright
+
+## 1. Собрать доказательства
+
+- **Локально:** запустить тест командой `npx playwright test <файл> -g "<название>" --trace on`. Прочитать ошибку и `test-results/**/error-context.md`.
+- **CI:** `gh run list --workflow playwright.yml --status failure --limit 1`, затем `gh run view <id> --log-failed`. Скачать отчёт: `gh run download <id> -n playwright-report`.
+- Trace: `npx playwright show-trace <trace.zip>` или распаковать архив и прочитать действия и сетевые запросы.
+
+## 2. Найти первое расхождение
+
+- Назвать первое действие, результат которого отличается от ожидаемого тестом. Следующие ошибки обычно его последствия.
+- Проверить состояние страницы на этом шаге: что отрисовано, какой запрос ушёл, какой статус вернулся.
+- Сверить с источником истины: `app/public/` — разметка и тексты, `app/server.js` — коды ответов и сообщения.
+
+## 3. Определить причину
+
+| Причина | Типичный признак | Исправление |
+| --- | --- | --- |
+| Неправ тест | Ожидаемый текст или статус расходится с кодом | Привести тест к требованию |
+| Баг приложения | Код противоречит требованию или другим эндпоинтам | Сообщить; приложение править только по просьбе |
+| Гонка или общие данные | Один проходит, падает параллельно или при повторе | Уникальные данные, проверка в своём элементе, ожидание ответа |
+| Окружение | Порт занят, нет браузера, сервер не запущен | Чинить окружение, а не тест |
+
+## 4. Исправить и проверить
+
+- Менять самое малое, что убирает причину. Никогда не добавлять `waitForTimeout` и не ослаблять проверку, чтобы спрятать симптом.
+- Запустить тест, затем `--repeat-each=5`, затем весь проект.
+- В отчёте: причина с доказательствами (строка ошибки, шаг trace, запрос), исправление и вывод прогона.
