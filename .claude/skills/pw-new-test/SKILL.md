@@ -21,7 +21,7 @@ Input: a scenario in plain words or a test case. If none was given, ask for it.
 
 ## 3. Write the test
 
-- Follow `.claude/rules/playwright.md`.
+- Follow `.claude/rules/playwright-scripting.md` and the test conventions in `CLAUDE.md`.
 - Pick the project by what is being tested: `tests/api` for contract and validation, `tests/ui` for user flows.
 - Arrange through the API when setup is not the subject of the test.
 - One user flow per test, unique data, assertions scoped to the owning element.

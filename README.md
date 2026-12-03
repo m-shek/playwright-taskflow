@@ -157,8 +157,8 @@ Ideas not taken yet are kept in the [backlog](docs/backlog.ru.md): a kanban boar
 
 The repository is set up for Claude Code:
 
-- [`CLAUDE.md`](CLAUDE.md): commands and layout.
-- [`.claude/rules/playwright.md`](.claude/rules/playwright.md): locator, assertion and isolation rules, loaded only when tests are touched.
+- [`CLAUDE.md`](CLAUDE.md): commands, layout and project test conventions.
+- [`.claude/rules/playwright-scripting.md`](.claude/rules/playwright-scripting.md): general locator, assertion and isolation rules (in Russian), loaded only when tests are touched.
 - [`.claude/skills/pw-new-test`](.claude/skills/pw-new-test/SKILL.md) and [`pw-debug-test`](.claude/skills/pw-debug-test/SKILL.md): writing and debugging tests.
 
 Code is written by one agent and reviewed by another (Claude and Codex); the checks above decide what is accepted.

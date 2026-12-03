@@ -157,8 +157,8 @@ npm run test:hunt -- SEC-04    # только один дефект
 
 Репозиторий настроен для Claude Code:
 
-- [`CLAUDE.md`](CLAUDE.md): команды и структура.
-- [`.claude/rules/playwright.md`](.claude/rules/playwright.md): правила локаторов, проверок и изоляции, загружаются только при работе с тестами.
+- [`CLAUDE.md`](CLAUDE.md): команды, структура и соглашения по тестам этого проекта.
+- [`.claude/rules/playwright-scripting.md`](.claude/rules/playwright-scripting.md): общие правила локаторов, проверок и изоляции, загружаются только при работе с тестами.
 - [`.claude/skills/pw-new-test`](.claude/skills/pw-new-test/SKILL.md) и [`pw-debug-test`](.claude/skills/pw-debug-test/SKILL.md): написание и отладка тестов.
 
 Код пишет один агент, ревью делает другой (Claude и Codex). Что принимать, решают проверки выше.

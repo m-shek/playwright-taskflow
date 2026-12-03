@@ -21,10 +21,20 @@ A small task tracker (`app/`) and its Playwright test suite live in one reposito
 
 ## Working rules
 
-- Playwright rules are in `.claude/rules/playwright.md` and load when you touch tests.
+- General Playwright rules are in `.claude/rules/playwright-scripting.md` (in Russian) and load when you touch tests. Project-specific conventions are below.
 - Prefer reading `app/` over exploring the running app in a browser.
 - If a locator needs a `data-testid`, add it to the page in `app/public/` instead of writing a fragile CSS selector.
 - After changing tests, run them and show the result. Do not report success without a run.
+
+## Test conventions in this repository
+
+- Repeated rows use `getByTestId('task-item')` narrowed with `.filter({ hasText })`. CSS classes are allowed only for decorative children inside an already scoped row (`.tag`).
+- Tests run fully parallel. Create unique data with `buildUser()` and `uniqueTitle()` from `playwright-utils/test-data.ts`.
+- UI tests share the user from `tests/auth.setup.ts`. Tests that need an empty account or sign-in flows use `freshUser` or an empty `storageState`.
+- Arrange through the API client (`api.task(...)`) when the UI step is not what the test is about.
+- Group with `test.describe` by feature and name tests after the behaviour: "user creates a task with tags".
+- Data-driven cases use a `for` loop over a table of inputs with an explicit expected result.
+- No Page Object classes for now: specs stay readable top to bottom. Shared setup goes into fixtures.
 
 ## Planted defects
 
