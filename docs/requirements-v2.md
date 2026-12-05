@@ -1,9 +1,235 @@
+<a id="en"></a>
+**English** · [Русский](#ru)
+
+# TaskFlow 2.0 — requirements
+
+| | |
+| --- | --- |
+| Version | 2.0 (draft for approval) |
+| Based on | [Specification 1.0](requirements.md), [bug catalogue](bug-catalog.md) |
+| Date | 2026-11-29 |
+| Implementation status | Stages 1–6 implemented; stages 1, 4 and 5 passed the independent review, stage 3 in part (interrupted), stages 2 and 6 are waiting for it |
+
+## 1. Why version 2.0
+
+Version 1.0 proves that the tests pass on a correct application. Version 2.0 proves more: **the tests find defects**. For this the product gets features where bugs most often live in real systems, and each of them has switchable defects planted from public registries (OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE) and from functional testing practice.
+
+The portfolio shows the full cycle: **registry → planted defect → reproduction → an autotest that catches it → fix → regression test**.
+
+### 1.1. What the choice of features is based on
+
+| Project | What was taken |
+| --- | --- |
+| [OWASP crAPI](https://owasp.org/projects/crapi) | Coverage of the whole OWASP API Top 10 in one realistic application |
+| [VAmPI](https://github.com/erev0s/VAmPI) | A "vulnerable / secure mode" switch (variable `vulnerable=1/0`); the set: SQL injection, BOLA, mass assignment, user enumeration, ReDoS, missing limits, a weak JWT key |
+| [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) | Linking every vulnerability to a category and difficulty level, progress by "challenges" |
+| [Basic Calculator](https://testsheepnz.github.io/BasicCalculator.html), [Quackulator](https://www.spaceducking.com/apps/quackulator) | Several builds of one application with different functional bugs: calculations, validation, accessibility |
+| [Academy Bugs](https://academybugs.com/find-bugs/), [BughuntLab](https://www.bughuntlab.com/) | A catalogue of planted functional defects as a learning target |
+
+**How TaskFlow 2.0 differs.** VAmPI switches all vulnerabilities at once, while in TaskFlow **each defect is switched on separately**. This makes it possible to prove that a specific test catches a specific defect and does not fail by chance. Besides, every defect has a ready Playwright autotest, not just a description.
+
+## 2. Defect mode
+
+| ID | Requirement |
+| --- | --- |
+| BUG-MODE-1 | Defects are switched on with the `BUGS` environment variable: a comma-separated list of IDs (`BUGS=SEC-01,FN-03`) or `BUGS=all`. |
+| BUG-MODE-2 | Defects are off by default. Without `BUGS` the application meets every requirement. |
+| BUG-MODE-3 | If at least one defect is on, the server listens only on `127.0.0.1`, prints a warning to the console and shows a "Bug mode: …" strip on every page. |
+| BUG-MODE-4 | `GET /api/health` returns the list of enabled defects so the tests know the run mode. |
+| BUG-MODE-5 | Defect code is isolated: one switch function per defect, with a comment giving the ID and a registry link. |
+| BUG-MODE-6 | An unknown ID in `BUGS` stops start-up with an error so a typo cannot give a false "all clean". |
+
+## 3. New features
+
+Every feature is useful to the product on its own. The "Defects" column shows which errors from the [catalogue](bug-catalog.md) it hosts.
+
+### 3.1. SQLite storage
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-10.1 | Data is stored in the built-in `node:sqlite` (Node.js 22.5+). No external dependencies. | — |
+| FR-10.2 | The database file is set by `DB_PATH`, default `:memory:`. | — |
+| FR-10.3 | All queries are parameterized. | SEC-01 |
+
+*Why the product needs it:* data survives a restart. *Why the portfolio needs it:* SQL injection becomes real, not an imitation.
+
+### 3.2. Search, sorting and pagination
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-11.1 | `GET /api/tasks?q=` searches titles and tags case-insensitively. Title, tags and query are normalized to Unicode NFC: "é" as one character and `e` + U+0301 match; records saved before normalization are found too. | SEC-01, SEC-05, FN-10, FN-21 |
+| FR-11.2 | `sort=created\|due\|priority`, `order=asc\|desc`. Priority is sorted by meaning (high > medium > low), not alphabetically. With `sort=due`, tasks without a due date go last in both directions. | FN-02, FN-13 |
+| FR-11.3 | `page` and `pageSize` (1–50, default 20). The response contains `total` and `pages`. | FN-01, SEC-19 |
+| FR-11.4 | The search string is shown in the UI as text ("Results for …"). | SEC-05 |
+| FR-11.5 | `dueTo=YYYY-MM-DD` keeps tasks due no later than that date; the date itself is inside the range. An invalid date is 422. | FN-17 |
+
+### 3.3. Roles and administration
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-12.1 | Roles: `user` and `admin`. The role is set only when the first administrator is created through `ADMIN_EMAIL`. | SEC-04 |
+| FR-12.2 | `GET /api/admin/users`: the list of users (id, name, email, role, number of tasks). Only for `admin`, otherwise 403. | SEC-03, SEC-06 |
+| FR-12.3 | `POST /api/admin/users/:id/block`: blocking. A blocked user cannot sign in, their tokens are invalidated. | FN-06 |
+| FR-12.4 | API responses never contain the password hash, salt or internal fields. | SEC-06 |
+
+*Why the product needs it:* account management. *Why the portfolio needs it:* checking function-level access (BFLA) and excessive data in responses.
+
+### 3.4. Profile
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-13.1 | `PATCH /api/me` changes only `username` and `displayName`. Other fields are ignored. | SEC-04 |
+| FR-13.2 | Changing the password requires the current password and invalidates the other sessions. | SEC-10 |
+| FR-13.3 | The avatar is loaded by URL: the server downloads the image (up to 1 MB, `image/png` or `image/jpeg`). Only public `http(s)` addresses are allowed. | SEC-07 |
+| FR-13.4 | The avatar image is stored byte for byte: a phone photo keeps its EXIF orientation and is shown upright. | FN-15 |
+
+### 3.5. Sharing tasks
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-14.1 | The owner shares a task with another user by name: role `viewer` (read) or `editor` (read and change). | SEC-02 |
+| FR-14.2 | Only the owner can delete a task and manage access. | SEC-02 |
+| FR-14.3 | Revoking access takes effect immediately. | SEC-02 |
+| FR-14.4 | Shared tasks are shown in a separate "Shared with me" section. | — |
+
+*Why the product needs it:* working in pairs. *Why the portfolio needs it:* access control more complex than "mine / not mine", and this is exactly where real systems have IDOR.
+
+### 3.6. Comments
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-15.1 | Comments (1–1000 characters) can be left on a task. Everyone with access to the task sees them. | SEC-02 |
+| FR-15.2 | Simplified markup is supported: `**bold**`, `` `code` ``, `http(s)` links. Any HTML is shown as text. | SEC-05 |
+| FR-15.3 | The author can delete their own comment, the task owner any comment. | SEC-03 |
+
+### 3.7. Attachments
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-16.1 | A file up to 2 MB can be attached to a task: `png`, `jpg`, `pdf`, `txt`. The type is checked by content, not only by extension. | SEC-08 |
+| FR-16.2 | The file is stored under a generated name. The original name is used only for display. | SEC-09 |
+| FR-16.3 | Download sends `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. | SEC-08 |
+
+### 3.8. Due dates and statistics
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-17.1 | A task may have a due date `due` (a date without time). | FN-03 |
+| FR-17.2 | A task is overdue if `due` is earlier than today's date **in the user's time zone** (a profile setting, by default from the browser). A task due "today" is not overdue. | FN-03 |
+| FR-17.3 | Summary: total, done, overdue, completion percentage rounded to an integer. For zero tasks the percentage is 0. | FN-04 |
+| FR-17.4 | For an open task with a future due date the list shows "in N days" — the number of calendar days in the user's zone, with no shift at the switch to summer time. | FN-14 |
+| FR-17.5 | The owner and an editor change the due date on the task page; the "Overdue" mark is recomputed at once, without a reload. | FN-20 |
+
+### 3.9. Plan and limits
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-18.1 | The free plan allows no more than 50 tasks. The 51st gets 403 with a clear message. | FN-05 |
+| FR-18.2 | The limit holds for simultaneous requests too. | FN-05 |
+| FR-18.3 | A task change accepts an `If-Match` header with the version. An outdated version is 409, with no silent overwrite. | FN-07 |
+
+*Why the product needs it:* the monetization model. *Why the portfolio needs it:* business logic and races — defects no scanner finds, only test design.
+
+### 3.10. Password recovery
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-19.1 | `POST /api/password-reset` always answers 202, even for an unknown email. | SEC-11 |
+| FR-19.2 | A link with a random single-use token lives 30 minutes. In the training version emails are written to `GET /api/dev/outbox` (development mode only). | SEC-10 |
+| FR-19.3 | A used or expired token is 400. | SEC-10 |
+
+### 3.11. Export
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-20.1 | `GET /api/tasks/export.csv` exports the user's tasks. | SEC-12 |
+| FR-20.2 | Values starting with `=`, `+`, `-`, `@` are escaped so Excel does not run them as a formula. | SEC-12 |
+| FR-20.3 | The `due` column: a date, or an empty cell if there is no due date. | FN-16 |
+
+### 3.12. Sign-in and session protection
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-21.1 | After 5 failed sign-in attempts for an "email + IP" pair, sign-in is locked for 15 minutes (429). | SEC-11 |
+| FR-21.2 | The token is a JWT (HS256) valid for 8 hours. The key comes from `JWT_SECRET`; without it the app generates a random key at start-up. | SEC-10 |
+| FR-21.3 | Tokens with `alg: none`, a foreign signature or expired are rejected (401). | SEC-10 |
+| FR-21.4 | After sign-in only internal addresses are allowed as the target (`?next=/tasks.html`). | SEC-13 |
+
+### 3.13. Log and error handling
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-22.1 | Security log (`GET /api/admin/audit`): sign-ins, failed attempts, role changes, blocks, password changes. A role changes only when an administrator is assigned through `ADMIN_EMAIL` (FR-12.1), so the role event is `role_granted`. Filters `type`, `userId`, `email`, `limit` (1–200). | SEC-14 |
+| FR-22.2 | Passwords and tokens are never written to the log. | SEC-14 |
+| FR-22.3 | 500 errors do not disclose the stack trace, SQL or file paths. | SEC-15 |
+| FR-22.4 | The server sends `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy` headers; CORS is allowed only for its own domain. | SEC-16 |
+
+### 3.14. Deprecated API version
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| FR-23.1 | The old address `/api/v0/tasks` is switched off and answers 410 Gone. | SEC-17 |
+
+### 3.15. UI accessibility
+
+| ID | Requirement | Defects |
+| --- | --- | --- |
+| UI-10 | All new forms meet UI-1…UI-5 from specification 1.0. | FN-08 |
+| UI-11 | Modal dialogs (sharing, attachments) trap focus and close on `Esc`. | FN-08 |
+| UI-12 | The UI is usable at 375 px wide without horizontal scrolling. | FN-09 |
+| UI-13 | An unfinished new task is kept if you leave the page and come back with "Back". The draft belongs to one sign-in token: after sign-out or another user's sign-in (in this or another tab, including on return with "Back") it is not shown, and the tab with the old page reloads. A new sign-in, even of the same user, starts with an empty form. The form is submitted only with the token the page was opened for. | FN-12 |
+| UI-14 | A long title in the tab title is cut to 30 visible characters with "…"; emoji and accented letters are not cut apart. | FN-19 |
+
+## 4. Defect testing requirements
+
+| ID | Requirement |
+| --- | --- |
+| QA-10 | Every defect has a **detector test** in `tests/bugs/<ID>.spec.ts` with the defect ID and a registry link in its title. |
+| QA-11 | In normal mode the detector passes (there is no defect). |
+| QA-12 | With `BUGS=<ID>` the same detector **fails**. In defect mode it is marked `test.fail()`, so the run is green only if the test really failed. |
+| QA-13 | CI runs two jobs: "secure" (no defects, all tests green) and "bug hunt" (`BUGS=all`, every detector must fail). |
+| QA-14 | The HTML page `docs/bug-report.html` is built from the results: defect → registry → test → "caught / not caught". |
+| QA-15 | A detector checks the **consequence** of the defect (other people's data read, a script ran, a limit exceeded), not the presence of a line of code. |
+| QA-16 | For every defect the catalogue has manual reproduction steps. This is practice for a bug bounty report. |
+
+## 5. Security of the project itself
+
+- The application with defects on is meant only for local runs. In this mode the server does not accept external connections (BUG-MODE-3).
+- The README and the start page warn: do not deploy with `BUGS` on an open network.
+- Public demos and GitHub Pages show only reports, not a running vulnerable application.
+- The SSRF defect (SEC-07) is checked only on local addresses of the test stand. The tests do not contact external services.
+
+## 6. Implementation order
+
+| Stage | Content | Result for the portfolio |
+| --- | --- | --- |
+| 1 | Defect mode, SQLite, search and pagination, roles and profile | SEC-01, 03, 04, 06; FN-01, 02 |
+| 2 | Sharing, comments, export | SEC-02, 05, 12 |
+| 3 | JWT, sign-in protection, password recovery, redirect | SEC-10, 11, 13 |
+| 4 | Attachments, avatar by URL | SEC-07, 08, 09 |
+| 5 | Due dates, statistics, plan, versions | FN-03…07 |
+| 6 | Log, headers, errors, v0, accessibility | SEC-14…17; FN-08, 09 |
+| 7 | CI with two modes, `bug-report.html` report | Showcase "N defects from registries — all caught" |
+
+Every stage ends with green CI in both modes and an updated README.
+
+## 7. Out of scope
+
+- Remote code execution, deserialization, XXE: they need dangerous libraries and are not needed for the demo.
+- Real email sending, payments, OAuth.
+- Supply chain (A03:2025) as a planted defect. Instead CI checks `npm audit` and the integrity of `package-lock.json` (section 4 of the catalogue).
+
+---
+
+<a id="ru"></a>
+[English](#en) · **Русский**
+
 # TaskFlow 2.0 — требования
 
 | | |
 | --- | --- |
 | Версия | 2.0 (черновик для согласования) |
-| Основа | [ТЗ 1.0](requirements.ru.md), [каталог багов](bug-catalog.md) |
+| Основа | [ТЗ 1.0](requirements.md), [каталог багов](bug-catalog.md) |
 | Дата | 2026-11-29 |
 | Статус реализации | Этапы 1–6 реализованы; независимое ревью прошли этапы 1, 4 и 5, этап 3 — частично (прервано), этапы 2 и 6 ждут его |
 

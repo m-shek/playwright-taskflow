@@ -1,3 +1,37 @@
+<a id="en"></a>
+**English** · [Русский](#ru)
+
+# [FN-04b] Completion percentage is rounded down
+
+| | |
+| --- | --- |
+| Class | Rounding · CWE-682 |
+| Severity | Low: 2 of 3 is shown as 66%, 1 of 8 as 12% |
+| Enable | `BUGS=FN-04b npm start` |
+| Autotest | [tests/bugs/FN-04b.spec.ts](../../tests/bugs/FN-04b.spec.ts) |
+
+## Steps
+
+1. Create 3 tasks, mark 2 as done.
+2. GET /api/stats.
+
+## Expected result
+
+`percent: 67` — rounded to the nearest integer (FR-17.3)
+
+## Actual result (with the defect on)
+
+`percent: 66`
+
+## Recommendation
+
+`Math.round` instead of `Math.floor`
+
+---
+
+<a id="ru"></a>
+[English](#en) · **Русский**
+
 # [FN-04b] Процент выполнения округляется вниз
 
 | | |
