@@ -1,3 +1,37 @@
+<a id="en"></a>
+**English** · [Русский](#ru)
+
+# [FN-04a] Completion percentage for zero tasks is NaN
+
+| | |
+| --- | --- |
+| Class | Division by zero · CWE-369 |
+| Severity | Low: a new user sees "null% complete", the API returns `percent: null` |
+| Enable | `BUGS=FN-04a npm start` |
+| Autotest | [tests/bugs/FN-04a.spec.ts](../../tests/bugs/FN-04a.spec.ts) |
+
+## Steps
+
+1. Sign up.
+2. Open the task list or GET /api/stats.
+
+## Expected result
+
+"0 tasks · 0 done · 0 overdue · 0% complete", `percent: 0` (FR-17.3)
+
+## Actual result (with the defect on)
+
+`0 / 0 = NaN`, which becomes `null` in JSON and "null% complete" on the page
+
+## Recommendation
+
+A separate branch for zero tasks
+
+---
+
+<a id="ru"></a>
+[English](#en) · **Русский**
+
 # [FN-04a] Процент выполнения для нуля задач — NaN
 
 | | |

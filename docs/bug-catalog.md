@@ -2,7 +2,7 @@
 
 # TaskFlow 2.0 — defect catalogue
 
-Each defect is planted in the application on purpose, is off by default and is switched on separately (`BUGS=SEC-01`). A letter suffix (`SEC-10a`) marks a variant within a group: the requirements name the group, and each variant is switched separately. Each one has a detector test and manual reproduction steps. Requirements for the mode are in [requirements-v2.ru.md](requirements-v2.ru.md), sections 2 and 4.
+Each defect is planted in the application on purpose, is off by default and is switched on separately (`BUGS=SEC-01`). A letter suffix (`SEC-10a`) marks a variant within a group: the requirements name the group, and each variant is switched separately. Each one has a detector test and manual reproduction steps. Requirements for the mode are in [requirements-v2.md](requirements-v2.md), sections 2 and 4.
 
 **Registries**
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
@@ -140,7 +140,7 @@ Test: tests/bugs/SEC-04.spec.ts
 
 # TaskFlow 2.0 — каталог дефектов
 
-Каждый дефект встроен в приложение намеренно, по умолчанию выключен и включается отдельно (`BUGS=SEC-01`). Буквенный суффикс (`SEC-10a`) обозначает вариант внутри группы: в требованиях указана группа, а переключается каждый вариант отдельно. У каждого есть тест-детектор и шаги ручного воспроизведения. Требования к режиму описаны в [requirements-v2.ru.md](requirements-v2.ru.md), разделы 2 и 4.
+Каждый дефект встроен в приложение намеренно, по умолчанию выключен и включается отдельно (`BUGS=SEC-01`). Буквенный суффикс (`SEC-10a`) обозначает вариант внутри группы: в требованиях указана группа, а переключается каждый вариант отдельно. У каждого есть тест-детектор и шаги ручного воспроизведения. Требования к режиму описаны в [requirements-v2.md](requirements-v2.md), разделы 2 и 4.
 
 **Реестры**
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
