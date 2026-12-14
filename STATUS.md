@@ -4,6 +4,10 @@
 
 Updated: **2026-12-14**. Branch: `main`.
 
+## MCP server for AI agents
+
+Branch `feature/mcp-server`: [`mcp/server.mjs`](mcp/server.mjs) on MCP TypeScript SDK v2 with tools `run_detectors`, `start_app`, `stop_app`, three resources and two prompts; unit and end-to-end tests run in CI. Dependabot PRs #4 and #5 were merged on 2026-12-14. See the README section "MCP server for AI agents".
+
 ## Done: merged and published
 
 Maintenance PR [#3](https://github.com/m-shek/playwright-taskflow/pull/3) was merged into `main` on 2026-12-14; it replaced PR #2, which was closed. CI on `main` passed, and GitHub Pages serves the [secure report](https://m-shek.github.io/playwright-taskflow/) and the [defect evidence](https://m-shek.github.io/playwright-taskflow/bug-report.html) with 47 of 47 enabled defects caught.
@@ -39,10 +43,9 @@ This is not independent review: recorded gaps remain for stages 2 and 6 and comp
 
 ## Next priorities
 
-1. Review and merge the open Dependabot PRs #4 and #5 after CI passes.
-2. Complete independent review of stages 2, 3 and 6 without changing historical review records into claims of success.
-3. Assess the planned SEC-18 and FN-11 entries: implement with deterministic detectors, or document why they are deferred. They are not in the 47 implemented defects.
-4. Specify kanban F-01 as the proposed next feature: columns/status mapping, persistence of positions, permissions, concurrent moves, network failure behaviour and WIP limits. Implementation begins after requirements are agreed; subtasks and recurring tasks remain alternatives in the backlog.
+1. Complete independent review of stages 2, 3 and 6 without changing historical review records into claims of success.
+2. Assess the planned SEC-18 and FN-11 entries: implement with deterministic detectors, or document why they are deferred. They are not in the 47 implemented defects.
+3. Specify kanban F-01 as the proposed next feature: columns/status mapping, persistence of positions, permissions, concurrent moves, network failure behaviour and WIP limits. Implementation begins after requirements are agreed; subtasks and recurring tasks remain alternatives in the backlog.
 
 Decisions and scope: [DECISIONS.md](DECISIONS.md). Feature candidates: [docs/backlog.md](docs/backlog.md).
 
@@ -54,6 +57,10 @@ Decisions and scope: [DECISIONS.md](DECISIONS.md). Feature candidates: [docs/bac
 # TaskFlow — состояние и следующие шаги
 
 Обновлено: **14.12.2026**. Ветка: `main`.
+
+## MCP-сервер для AI-агентов
+
+Ветка `feature/mcp-server`: [`mcp/server.mjs`](mcp/server.mjs) на MCP TypeScript SDK v2 с инструментами `run_detectors`, `start_app`, `stop_app`, тремя ресурсами и двумя промптами; unit- и сквозной тесты идут в CI. PR Dependabot №4 и №5 слиты 14.12.2026. Подробнее — раздел README «MCP-сервер для AI-агентов».
 
 ## Сделано: слито и опубликовано
 
@@ -90,9 +97,8 @@ Decisions and scope: [DECISIONS.md](DECISIONS.md). Feature candidates: [docs/bac
 
 ## Следующие приоритеты
 
-1. Проверить и слить открытые PR Dependabot №4 и №5 после прохождения CI.
-2. Завершить независимое ревью этапов 2, 3 и 6, сохранив достоверную историю проверок.
-3. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса. В число 47 реализованных дефектов они не входят.
-4. Описать канбан F-01 как предложение следующей функции: колонки и статусы, сохранение позиций, права, одновременные перемещения, сбои сети и WIP-лимиты. Реализация — после согласования требований; подзадачи и повторения остаются альтернативами в бэклоге.
+1. Завершить независимое ревью этапов 2, 3 и 6, сохранив достоверную историю проверок.
+2. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса. В число 47 реализованных дефектов они не входят.
+3. Описать канбан F-01 как предложение следующей функции: колонки и статусы, сохранение позиций, права, одновременные перемещения, сбои сети и WIP-лимиты. Реализация — после согласования требований; подзадачи и повторения остаются альтернативами в бэклоге.
 
 Решения и границы: [DECISIONS.md](DECISIONS.md). Кандидаты функций: [docs/backlog.md](docs/backlog.md).

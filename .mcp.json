@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "taskflow": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "mcp/server.mjs"
+      ]
+    }
+  }
+}

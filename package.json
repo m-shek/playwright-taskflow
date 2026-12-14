@@ -7,6 +7,7 @@
   "license": "MIT",
   "scripts": {
     "start": "node app/server.js",
+    "mcp": "node mcp/server.mjs",
     "test": "playwright test",
     "test:ui": "playwright test --project=ui",
     "test:api": "playwright test --project=api",
@@ -14,6 +15,8 @@
     "test:bugs": "playwright test --project=bugs",
     "test:hunt": "node scripts/hunt.mjs",
     "test:report": "node --test tests/report/defect-report.test.mjs",
+    "test:mcp": "node --test mcp/server.test.mjs",
+    "test:mcp:e2e": "node --test mcp/hunt.integration.test.mjs",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit"
   },
@@ -21,8 +24,11 @@
     "node": ">=22.13"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
   }
 }

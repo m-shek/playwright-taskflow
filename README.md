@@ -9,6 +9,7 @@
 - **507 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request.
 - **47 planted defects** from OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE and common functional bug classes; each is caught by its own detector test. [Live evidence: 47 of 47 caught](https://m-shek.github.io/playwright-taskflow/bug-report.html).
 - **18 real bugs found and fixed**: 10 by the tests and reviews, 8 by probing typical bug classes ([below](#real-bugs-found-by-the-tests)).
+- **MCP server for AI agents** ([below](#mcp-server-for-ai-agents)): an agent can list the defects, start the app with one switched on, reproduce it and prove the detector catches it.
 - **Stack:** Playwright, TypeScript, Node.js with built-in SQLite, GitHub Actions, GitHub Pages. Written with Claude Code and cross-reviewed with Codex.
 
 A Playwright + TypeScript test suite for TaskFlow, a small task tracker with sign-up, roles, search and a REST API. The application and the tests live in one repository, so the tests rely on the real markup and the real validation rules.
@@ -176,6 +177,34 @@ The repository is set up for Claude Code:
 
 Code is written by one agent and reviewed by another (Claude and Codex); the checks above decide what is accepted.
 
+## MCP server for AI agents
+
+[`mcp/server.mjs`](mcp/server.mjs) is a [Model Context Protocol](https://modelcontextprotocol.io) server on the official TypeScript SDK v2. It turns the bug-hunting stand into something an AI agent (Claude Code, Cursor, any MCP host) can drive on its own. [`.mcp.json`](.mcp.json) registers it for Claude Code when the repository is opened.
+
+| Kind | Name | What it gives the agent |
+| --- | --- | --- |
+| Tool | `run_detectors` | Switches the chosen defects on, runs their detectors without retries and returns a short verdict: caught, missed, errors |
+| Tool | `start_app` / `stop_app` | TaskFlow on `127.0.0.1:3400` with the chosen defects, for reproducing them by hand |
+| Resource | `taskflow://defects` | The catalogue: ID, kind, description, detector, report |
+| Resource | `taskflow://defects/{id}` | The manual reproduction report from [docs/bugs/](docs/bugs/) |
+| Resource | `taskflow://hunt/latest` | The full JSON result of the last hunt |
+| Prompt | `hunt_defect` | Read the report → start the app → reproduce → stop → run the detector → report |
+| Prompt | `triage_hunt` | Run every detector and explain anything not caught |
+
+Design choices:
+
+- **Only catalogue IDs reach a process.** The input schema is an enum of the 47 IDs; anything else is refused before a handler runs. Playwright is started through Node without a shell.
+- **Lean results.** `run_detectors` returns counts and only the rows that need attention; the log tail is attached only when something failed. The full report is a resource the agent reads when it needs it.
+- **No collisions.** One hunt at a time, and no hunt while the manual app is running; the manual app uses its own port and loopback only.
+- **Tested.** 24 unit tests through a real MCP client with the hunt replaced by a fake (`npm run test:mcp`), plus an end-to-end test that reproduces SEC-04 through `start_app` and catches it through `run_detectors` (`npm run test:mcp:e2e`). Both run in CI.
+
+```bash
+npm run mcp                                       # serve over stdio
+npx @modelcontextprotocol/inspector node mcp/server.mjs   # explore it in the MCP Inspector
+```
+
+In Claude Code, `/mcp` shows the `taskflow` server, and its prompts appear in the `/` menu.
+
 ## Run locally
 
 Requires Node.js 22.13 or newer.
@@ -207,6 +236,7 @@ tests/
   bugs/                one detector per planted defect, plus bug-mode checks
 playwright-utils/      fixtures, typed API client, test data
 scripts/hunt.mjs       runs detectors with BUGS set
+mcp/                   MCP server for AI agents and its tests
 docs/                  requirements, defect catalogue, manual bug reports (docs/bugs)
 .claude/               rules and skills for the AI agent
 .github/workflows/     CI and report publishing
@@ -228,6 +258,7 @@ docs/                  requirements, defect catalogue, manual bug reports (docs/
 - **507 тестов Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request.
 - **47 встроенных дефектов** из OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE и типичных функциональных классов ошибок; каждый ловит свой тест-детектор. [Витрина: поймано 47 из 47](https://m-shek.github.io/playwright-taskflow/bug-report.html).
 - **18 реальных багов найдено и исправлено**: 10 — тестами и ревью, 8 — проверкой типичных классов ошибок ([ниже](#реальные-баги-найденные-тестами)).
+- **MCP-сервер для AI-агентов** ([ниже](#mcp-сервер-для-ai-агентов)): агент видит каталог дефектов, запускает приложение с нужным дефектом, воспроизводит его и доказывает, что детектор его ловит.
 - **Стек:** Playwright, TypeScript, Node.js со встроенным SQLite, GitHub Actions, GitHub Pages. Код написан с Claude Code, перекрёстное ревью — Codex.
 
 Набор тестов на Playwright и TypeScript для TaskFlow — небольшого трекера задач с регистрацией, ролями, поиском и REST API. Приложение и тесты лежат в одном репозитории, поэтому тесты опираются на реальную разметку и реальные правила валидации.
@@ -395,6 +426,34 @@ npm run test:hunt -- SEC-04    # только один дефект
 
 Код пишет один агент, ревью делает другой (Claude и Codex). Что принимать, решают проверки выше.
 
+## MCP-сервер для AI-агентов
+
+[`mcp/server.mjs`](mcp/server.mjs) — сервер [Model Context Protocol](https://modelcontextprotocol.io) на официальном TypeScript SDK v2. С ним стендом для охоты за багами может самостоятельно управлять AI-агент (Claude Code, Cursor, любой MCP-хост). [`.mcp.json`](.mcp.json) подключает сервер в Claude Code при открытии репозитория.
+
+| Вид | Имя | Что получает агент |
+| --- | --- | --- |
+| Инструмент | `run_detectors` | Включает выбранные дефекты, запускает их детекторы без повторов и возвращает короткий итог: пойманы, пропущены, ошибки |
+| Инструмент | `start_app` / `stop_app` | TaskFlow на `127.0.0.1:3400` с выбранными дефектами, чтобы воспроизвести их вручную |
+| Ресурс | `taskflow://defects` | Каталог: ID, вид, описание, детектор, отчёт |
+| Ресурс | `taskflow://defects/{id}` | Ручной отчёт о воспроизведении из [docs/bugs/](docs/bugs/) |
+| Ресурс | `taskflow://hunt/latest` | Полный JSON-результат последней охоты |
+| Промпт | `hunt_defect` | Прочитать отчёт → запустить приложение → воспроизвести → остановить → запустить детектор → отчитаться |
+| Промпт | `triage_hunt` | Запустить все детекторы и объяснить всё, что не поймано |
+
+Решения:
+
+- **До процесса доходят только ID из каталога.** Схема входа — перечисление 47 ID; всё остальное отклоняется до вызова обработчика. Playwright запускается через Node без shell.
+- **Короткие ответы.** `run_detectors` возвращает счётчики и только строки, требующие внимания; конец лога прикладывается, только если что-то упало. Полный отчёт — ресурс, который агент читает при необходимости.
+- **Без столкновений.** Одна охота за раз и никакой охоты, пока запущено приложение для ручной проверки; у него свой порт и только loopback.
+- **Покрыт тестами.** 24 unit-теста через настоящий MCP-клиент с подменённой охотой (`npm run test:mcp`) и сквозной тест: SEC-04 воспроизводится через `start_app` и ловится через `run_detectors` (`npm run test:mcp:e2e`). Оба идут в CI.
+
+```bash
+npm run mcp                                       # сервер по stdio
+npx @modelcontextprotocol/inspector node mcp/server.mjs   # посмотреть в MCP Inspector
+```
+
+В Claude Code команда `/mcp` показывает сервер `taskflow`, а его промпты появляются в меню `/`.
+
 ## Локальный запуск
 
 Нужен Node.js 22.13 или новее.
@@ -426,6 +485,7 @@ tests/
   bugs/                по детектору на каждый дефект и проверки режима дефектов
 playwright-utils/      фикстуры, типизированный API-клиент, тестовые данные
 scripts/hunt.mjs       запускает детекторы с переменной BUGS
+mcp/                   MCP-сервер для AI-агентов и его тесты
 docs/                  требования, каталог дефектов, ручные отчёты о багах (docs/bugs)
 .claude/               правила и навыки для AI-агента
 .github/workflows/     CI и публикация отчёта
