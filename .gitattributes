@@ -1,5 +1,5 @@
-# Pages are served with a CSP hash of their inline script; browsers hash it with LF line ends,
-# so CRLF checkouts (core.autocrlf=true on Windows) would block every page script.
+# Keep source line endings portable. CSP generation also normalizes CRLF/CR to LF
+# to match the browser when pages are served outside a normal Git checkout (R-14).
 * text=auto eol=lf
 *.png binary
 *.jpg binary

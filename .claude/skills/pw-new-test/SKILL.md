@@ -1,8 +1,10 @@
 ---
 name: pw-new-test
-description: Write a new Playwright test for TaskFlow from a user scenario or a test case. Use when asked to add, automate or cover a scenario with a UI or API test.
+description: Write a new Playwright test for TaskFlow from a user scenario or a test case. Use when asked to add, automate or cover a scenario with a UI or API test. / Новый тест Playwright для TaskFlow по сценарию или тест-кейсу.
 argument-hint: <scenario steps or test case text>
 ---
+
+**English** · [Русский](#ru)
 
 # New Playwright test
 
@@ -21,7 +23,7 @@ Input: a scenario in plain words or a test case. If none was given, ask for it.
 
 ## 3. Write the test
 
-- Follow `.claude/rules/playwright.md`.
+- Follow `.claude/rules/playwright-scripting.md` and the test conventions in `CLAUDE.md`.
 - Pick the project by what is being tested: `tests/api` for contract and validation, `tests/ui` for user flows.
 - Arrange through the API when setup is not the subject of the test.
 - One user flow per test, unique data, assertions scoped to the owning element.
@@ -37,3 +39,42 @@ Input: a scenario in plain words or a test case. If none was given, ask for it.
 ## 5. Report
 
 Show the diff, the run output, the flakiness result and the mutation check. List anything you could not verify.
+
+---
+
+<a id="ru"></a>
+[English](#new-playwright-test) · **Русский**
+
+# Новый тест Playwright
+
+Вход: сценарий своими словами или тест-кейс. Если его не дали, попросить.
+
+## 1. Проверить, что уже есть
+
+- Найти в `tests/` тесты той же функции. Если сценарий уже покрыт, сказать об этом и остановиться.
+- Посмотреть, какие приёмы используются рядом: фикстуры, генераторы данных, названия `describe`.
+
+## 2. Прочитать код приложения
+
+- Найти страницу в `app/public/` и эндпоинт в `app/server.js`, которые использует сценарий.
+- Выписать точные доступные имена, подписи, сообщения и ограничения валидации (`LIMITS`). Ожидаемый результат берётся из кода или требования, а не угадывается.
+- Если у элемента нет пригодного локатора, добавить на страницу `aria-label` или `data-testid` и упомянуть это в отчёте.
+
+## 3. Написать тест
+
+- Следовать `.claude/rules/playwright-scripting.md` и соглашениям по тестам в `CLAUDE.md`.
+- Проект выбирать по предмету проверки: `tests/api` — контракт и валидация, `tests/ui` — пользовательские сценарии.
+- Подготовку делать через API, если она не является предметом теста.
+- Один пользовательский поток на тест, уникальные данные, проверки внутри элемента, которому принадлежат данные.
+
+## 4. Проверить
+
+1. Запустить только новый тест: `npx playwright test <файл> -g "<название>"`.
+2. Если упал, найти причину по ошибке и trace (`npx playwright show-trace`), прежде чем что-то менять. Решить, кто неправ — тест или приложение; не ослаблять проверку, чтобы тест прошёл.
+3. Запустить ещё раз с `--repeat-each=5`, чтобы поймать нестабильность.
+4. Доказать, что тест умеет падать: ненадолго сломать ожидаемое значение или поведение приложения, убедиться в падении, вернуть.
+5. Запустить `npm run typecheck`.
+
+## 5. Отчёт
+
+Показать дифф, вывод прогона, результат проверки на нестабильность и мутационную проверку. Перечислить, что проверить не удалось.

@@ -31,7 +31,9 @@ export default defineConfig({
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   workers: isCI ? 2 : undefined,
-  reporter: isCI ? [['list'], ['html', { open: 'never' }], ['github']] : [['list'], ['html']],
+  reporter: isCI
+    ? [['list'], ['html', { open: 'never' }], ['github'], ['./playwright-utils/defect-reporter.ts']]
+    : [['list'], ['html'], ['./playwright-utils/defect-reporter.ts']],
   use: {
     baseURL,
     trace: 'retain-on-failure',

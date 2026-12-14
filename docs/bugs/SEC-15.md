@@ -1,3 +1,37 @@
+<a id="en"></a>
+**English** · [Русский](#ru)
+
+# [SEC-15] Error 500 returns the stack trace and SQL
+
+| | |
+| --- | --- |
+| Class | A10:2025 · API8:2023 · CWE-209 |
+| Severity | Medium: the attacker learns the database structure, file paths and component versions, which speeds up the search for other vulnerabilities |
+| Enable | `BUGS=SEC-15 npm start` |
+| Autotest | [tests/bugs/SEC-15.spec.ts](../../tests/bugs/SEC-15.spec.ts) |
+
+## Steps
+
+1. Start the server with `DEV_FAULTS=1` (route `/api/dev/fail` causes a database error on a missing table).
+2. `GET /api/dev/fail`.
+
+## Expected result
+
+500 and `{"error": {"message": "Internal server error", "id": "<uuid>"}}`; details only in the server log under the same id (FR-22.3)
+
+## Actual result (with the defect on)
+
+The response has `message: "no such table: missing_table"`, `stack` with paths to `server.js` and `query` with the SQL text
+
+## Recommendation
+
+A generic message and an error id for the client; stack and SQL only in the server log
+
+---
+
+<a id="ru"></a>
+[English](#en) · **Русский**
+
 # [SEC-15] Ошибка 500 возвращает стек вызовов и SQL
 
 | | |

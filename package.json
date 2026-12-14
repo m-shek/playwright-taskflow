@@ -13,6 +13,7 @@
     "test:headed": "playwright test --project=ui --headed",
     "test:bugs": "playwright test --project=bugs",
     "test:hunt": "node scripts/hunt.mjs",
+    "test:report": "node --test tests/report/defect-report.test.mjs",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit"
   },
