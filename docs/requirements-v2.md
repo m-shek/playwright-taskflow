@@ -8,7 +8,7 @@
 | Version | 2.0 (draft for approval) |
 | Based on | [Specification 1.0](requirements.md), [bug catalogue](bug-catalog.md) |
 | Date | 2026-11-29 |
-| Implementation status | Stages 1–6 implemented; stages 1, 4 and 5 passed the independent review, stage 3 in part (interrupted), stages 2 and 6 are waiting for it |
+| Implementation status | Stages 1–6 implemented; stage 7 implemented in the maintenance branch (merge and Pages release pending). Recorded independent review: stages 1, 4, 5 complete; stage 3 partial; stages 2, 6 pending. Current checks: [STATUS.md](../STATUS.md) |
 
 ## 1. Why version 2.0
 
@@ -188,7 +188,7 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 | QA-11 | In normal mode the detector passes (there is no defect). |
 | QA-12 | With `BUGS=<ID>` the same detector **fails**. In defect mode it is marked `test.fail()`, so the run is green only if the test really failed. |
 | QA-13 | CI runs two jobs: "secure" (no defects, all tests green) and "bug hunt" (`BUGS=all`, every detector must fail). |
-| QA-14 | The HTML page `docs/bug-report.html` is built from the results: defect → registry → test → "caught / not caught". |
+| QA-14 | The HTML page `bug-report/bug-report.html` is built from the results: defect → registry → test → "caught / not caught". |
 | QA-15 | A detector checks the **consequence** of the defect (other people's data read, a script ran, a limit exceeded), not the presence of a line of code. |
 | QA-16 | For every defect the catalogue has manual reproduction steps. This is practice for a bug bounty report. |
 
@@ -213,6 +213,8 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 
 Every stage ends with green CI in both modes and an updated README.
 
+The custom reporter generates `bug-report/bug-report.html` and `results.json` after each run. In hunt mode an enabled detector must fail as expected exactly once and carry its `detects` annotation; missing, skipped, duplicated or retried detectors fail the evidence check. CI publishes the hunt evidence at `/bug-report.html` beside the secure report after both jobs pass. Generated files are ignored by Git.
+
 ## 7. Out of scope
 
 - Remote code execution, deserialization, XXE: they need dangerous libraries and are not needed for the demo.
@@ -231,7 +233,7 @@ Every stage ends with green CI in both modes and an updated README.
 | Версия | 2.0 (черновик для согласования) |
 | Основа | [ТЗ 1.0](requirements.md), [каталог багов](bug-catalog.md) |
 | Дата | 2026-11-29 |
-| Статус реализации | Этапы 1–6 реализованы; независимое ревью прошли этапы 1, 4 и 5, этап 3 — частично (прервано), этапы 2 и 6 ждут его |
+| Статус реализации | Этапы 1–6 реализованы; этап 7 реализован в рабочей ветке (слияние и выпуск Pages ожидаются). Зафиксированное независимое ревью: этапы 1, 4, 5 завершены; этап 3 частично; этапы 2, 6 ожидают. Текущие проверки: [STATUS.md](../STATUS.md) |
 
 ## 1. Зачем версия 2.0
 
@@ -411,7 +413,7 @@ Every stage ends with green CI in both modes and an updated README.
 | QA-11 | В обычном режиме детектор проходит (дефекта нет). |
 | QA-12 | С `BUGS=<ID>` тот же детектор **падает**. В режиме дефектов он помечается `test.fail()`, поэтому прогон зелёный, только если тест действительно упал. |
 | QA-13 | CI запускает две задачи: «secure» (без дефектов, все тесты зелёные) и «bug hunt» (`BUGS=all`, все детекторы обязаны упасть). |
-| QA-14 | HTML-страница `docs/bug-report.html` строится из результатов: дефект → реестр → тест → «пойман / не пойман». |
+| QA-14 | HTML-страница `bug-report/bug-report.html` строится из результатов: дефект → реестр → тест → «пойман / не пойман». |
 | QA-15 | Детектор проверяет **последствие** дефекта (чужие данные прочитаны, скрипт выполнился, лимит превышен), а не наличие строки кода. |
 | QA-16 | Для каждого дефекта в каталоге есть шаги воспроизведения вручную. Это тренировка отчёта в формате bug bounty. |
 
@@ -435,6 +437,8 @@ Every stage ends with green CI in both modes and an updated README.
 | 7 | CI с двумя режимами, отчёт `bug-report.html` | Витрина «N дефектов из реестров — все пойманы» |
 
 Каждый этап заканчивается зелёным CI в обоих режимах и обновлением README.
+
+После каждого прогона репортёр создаёт `bug-report/bug-report.html` и `results.json`. При охоте включённый детектор должен ожидаемо упасть ровно один раз и иметь отметку `detects`; отсутствующие, пропущенные, дублированные и повторённые детекторы делают проверку неуспешной. CI публикует охоту по адресу `/bug-report.html` рядом с безопасным отчётом после успеха обоих заданий. Сформированные файлы исключены из Git.
 
 ## 7. Вне рамок
 

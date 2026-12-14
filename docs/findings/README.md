@@ -20,6 +20,8 @@ For each finding a test was written first, then it was confirmed to fail on the 
 | [R-11](R-11.md) | Old failed logins re-locked the account at the 15-minute boundary | Time boundary value | Low |
 | [R-12](R-12.md) | A JWT with `exp: 1e309` was treated as never expiring | Number overflow in JSON | Low |
 | [R-08](R-08.md) | UI limits do not match the server | Client and server consistency | Low |
+| [R-13](R-13.md) | Early input leaves stale counters (already addressed by current draft restoration) | Start-up race | Low |
+| [R-14](R-14.md) | CRLF/CR script hashes disagree with the browser | CSP, newline normalization | High for an affected checkout |
 
 **Run before the fixes:** 25 of 28 tests failed. Three passed: the "Zalgo" text guard (the old limit still caught it then), keeping ZWJ inside visible text, and `next=javascript:`. Four more `next=` tests passed before the fix by definition: sign-in always led to `/tasks.html` then. They protect the R-06 fix against an open redirect.
 
@@ -56,6 +58,8 @@ For each finding a test was written first, then it was confirmed to fail on the 
 | [R-11](R-11.md) | Старые неудачи входа снова блокировали аккаунт на границе 15 минут | Граничное значение во времени | Низкая |
 | [R-12](R-12.md) | JWT с `exp: 1e309` считался бессрочным | Переполнение числа в JSON | Низкая |
 | [R-08](R-08.md) | Лимиты в интерфейсе не совпадают с сервером | Согласованность клиента и сервера | Низкая |
+| [R-13](R-13.md) | Ранний ввод не отражался в счётчиках (в текущем коде закрыто восстановлением черновика) | Гонка при загрузке | Низкая |
+| [R-14](R-14.md) | Хеши скриптов с CRLF/CR не совпадают с браузером | CSP, нормализация переводов строк | Высокая для затронутой копии |
 
 **Прогон до исправлений:** 25 тестов из 28 падали. Проходили три: защита от «Zalgo»-текста (тогда ещё срабатывал старый лимит), сохранение ZWJ внутри видимого текста и `next=javascript:`. Ещё 4 теста на `next=` проходили до исправления по определению: тогда вход всегда вёл на `/tasks.html`. Они защищают исправление R-06 от открытого редиректа.
 
