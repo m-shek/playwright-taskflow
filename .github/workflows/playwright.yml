@@ -33,6 +33,9 @@ jobs:
       - name: Check defect report verdicts
         run: npm run test:report
 
+      - name: MCP server unit tests
+        run: npm run test:mcp
+
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
@@ -41,6 +44,10 @@ jobs:
 
       - name: Run tests
         run: npx playwright test --fail-on-flaky-tests
+
+      # After the secure run: it starts the app with SEC-04 on and runs its detector.
+      - name: MCP server end-to-end test
+        run: npm run test:mcp:e2e
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
