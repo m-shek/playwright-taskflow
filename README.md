@@ -4,6 +4,13 @@
 
 [![Playwright tests](https://github.com/m-shek/playwright-taskflow/actions/workflows/playwright.yml/badge.svg)](https://github.com/m-shek/playwright-taskflow/actions/workflows/playwright.yml)
 
+**At a glance**
+
+- **507 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request.
+- **47 planted defects** from OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE and common functional bug classes; each is caught by its own detector test. [Live evidence: 47 of 47 caught](https://m-shek.github.io/playwright-taskflow/bug-report.html).
+- **18 real bugs found and fixed**: 10 by the tests and reviews, 8 by probing typical bug classes ([below](#real-bugs-found-by-the-tests)).
+- **Stack:** Playwright, TypeScript, Node.js with built-in SQLite, GitHub Actions, GitHub Pages. Written with Claude Code and cross-reviewed with Codex.
+
 A Playwright + TypeScript test suite for TaskFlow, a small task tracker with sign-up, roles, search and a REST API. The application and the tests live in one repository, so the tests rely on the real markup and the real validation rules.
 
 The project shows two things:
@@ -215,6 +222,13 @@ docs/                  requirements, defect catalogue, manual bug reports (docs/
 [English](#taskflow--playwright-test-automation-and-bug-hunting) · **Русский**
 
 # TaskFlow · автотесты на Playwright и охота за багами
+
+**Коротко**
+
+- **507 тестов Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request.
+- **47 встроенных дефектов** из OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE и типичных функциональных классов ошибок; каждый ловит свой тест-детектор. [Витрина: поймано 47 из 47](https://m-shek.github.io/playwright-taskflow/bug-report.html).
+- **18 реальных багов найдено и исправлено**: 10 — тестами и ревью, 8 — проверкой типичных классов ошибок ([ниже](#реальные-баги-найденные-тестами)).
+- **Стек:** Playwright, TypeScript, Node.js со встроенным SQLite, GitHub Actions, GitHub Pages. Код написан с Claude Code, перекрёстное ревью — Codex.
 
 Набор тестов на Playwright и TypeScript для TaskFlow — небольшого трекера задач с регистрацией, ролями, поиском и REST API. Приложение и тесты лежат в одном репозитории, поэтому тесты опираются на реальную разметку и реальные правила валидации.
 
