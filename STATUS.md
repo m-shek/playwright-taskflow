@@ -39,11 +39,10 @@ This is not independent review: recorded gaps remain for stages 2 and 6 and comp
 
 ## Next priorities
 
-1. Update the GitHub repository description (it still says 228 tests / 13 defects) to 507 tests / 47 defects.
-2. Review and merge the open Dependabot PRs #4 and #5 after CI passes.
-3. Complete independent review of stages 2, 3 and 6 without changing historical review records into claims of success.
-4. Assess the planned SEC-18 and FN-11 entries: implement with deterministic detectors, or document why they are deferred. They are not in the 47 implemented defects.
-5. Specify kanban F-01 as the proposed next feature: columns/status mapping, persistence of positions, permissions, concurrent moves, network failure behaviour and WIP limits. Implementation begins after requirements are agreed; subtasks and recurring tasks remain alternatives in the backlog.
+1. Review and merge the open Dependabot PRs #4 and #5 after CI passes.
+2. Complete independent review of stages 2, 3 and 6 without changing historical review records into claims of success.
+3. Assess the planned SEC-18 and FN-11 entries: implement with deterministic detectors, or document why they are deferred. They are not in the 47 implemented defects.
+4. Specify kanban F-01 as the proposed next feature: columns/status mapping, persistence of positions, permissions, concurrent moves, network failure behaviour and WIP limits. Implementation begins after requirements are agreed; subtasks and recurring tasks remain alternatives in the backlog.
 
 Decisions and scope: [DECISIONS.md](DECISIONS.md). Feature candidates: [docs/backlog.md](docs/backlog.md).
 
@@ -91,10 +90,9 @@ Decisions and scope: [DECISIONS.md](DECISIONS.md). Feature candidates: [docs/bac
 
 ## Следующие приоритеты
 
-1. Обновить описание репозитория на GitHub: там до сих пор 228 тестов и 13 дефектов, нужно 507 тестов и 47 дефектов.
-2. Проверить и слить открытые PR Dependabot №4 и №5 после прохождения CI.
-3. Завершить независимое ревью этапов 2, 3 и 6, сохранив достоверную историю проверок.
-4. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса. В число 47 реализованных дефектов они не входят.
-5. Описать канбан F-01 как предложение следующей функции: колонки и статусы, сохранение позиций, права, одновременные перемещения, сбои сети и WIP-лимиты. Реализация — после согласования требований; подзадачи и повторения остаются альтернативами в бэклоге.
+1. Проверить и слить открытые PR Dependabot №4 и №5 после прохождения CI.
+2. Завершить независимое ревью этапов 2, 3 и 6, сохранив достоверную историю проверок.
+3. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса. В число 47 реализованных дефектов они не входят.
+4. Описать канбан F-01 как предложение следующей функции: колонки и статусы, сохранение позиций, права, одновременные перемещения, сбои сети и WIP-лимиты. Реализация — после согласования требований; подзадачи и повторения остаются альтернативами в бэклоге.
 
 Решения и границы: [DECISIONS.md](DECISIONS.md). Кандидаты функций: [docs/backlog.md](docs/backlog.md).
