@@ -39,7 +39,7 @@ Validation on Windows, 26 December 2026 (author self-check):
 
 The coverage-instrumented run, hunt mode, Firefox/WebKit and an independent review were not part of the initial pilot.
 
-Before merge, an independent Claude Code review identified an assertion that could pass while the reloaded input was still initially empty. The test now waits for the loaded `No due date` text before checking that input, explicitly verifies the Overdue transition, and checks decorative date markers within the task row. After these changes, the pilot passed three repetitions with two workers and no retries (plus setup), and both controlled mutations were caught again. The status of the merged prerequisites and the full Russian documentation were corrected as well. The PR's Linux CI validates the final revision separately.
+Before merge, an independent Claude Code review identified an assertion that could pass while the reloaded input was still initially empty. The test now waits for the loaded `No due date` text before checking that input, explicitly verifies the Overdue transition, and checks that the task row has no due-date or Overdue markers. After these changes, the pilot passed three repetitions with two workers and no retries (plus setup), and both controlled mutations were caught again. The status of the merged prerequisites and the full Russian documentation were corrected as well. The final revision must pass Linux CI before merge.
 
 These are controlled defects to validate the test, not newly discovered application bugs. Two caught mutations demonstrate sensitivity to these two faults, not comprehensive fault detection. JSON reports and traces are retained locally; they are not part of this repository.
 
@@ -95,7 +95,7 @@ API-проверка читает задачу заново вместо дов�
 
 Режим покрытия кода, hunt, Firefox/WebKit и независимое ревью не входили в этот первоначальный пилот.
 
-Перед слиянием независимое ревью Claude Code обнаружило проверку, которая могла пройти, пока поле после перезагрузки ещё изначально пусто. Теперь тест сначала ждёт загруженный текст `No due date`, затем проверяет поле; явно проверяет изменение Overdue и отсутствие декоративных меток даты внутри нужной строки. После правок пилот прошёл три повтора с двумя worker без retries (плюс setup), а обе контролируемые мутации снова пойманы. Также исправлены статус слитых предыдущих PR и полный русский перевод документации. Окончательную ревизию отдельно проверяет Linux CI этого PR.
+Перед слиянием независимое ревью Claude Code обнаружило проверку, которая могла пройти, пока поле после перезагрузки ещё изначально пусто. Теперь тест сначала ждёт загруженный текст `No due date`, затем проверяет поле; явно проверяет изменение Overdue и отсутствие декоративных меток даты внутри нужной строки. После правок пилот прошёл три повтора с двумя worker без retries (плюс setup), а обе контролируемые мутации снова пойманы. Также исправлены статус слитых предыдущих PR и полный русский перевод документации. Окончательная ревизия должна пройти Linux CI перед слиянием.
 
 Это контролируемые дефекты для проверки теста, не новые найденные ошибки приложения. Две пойманные мутации доказывают чувствительность к этим двум нарушениям, а не ко всем возможным ошибкам. JSON-отчёты и trace сохранены локально и в репозиторий не входят.
 

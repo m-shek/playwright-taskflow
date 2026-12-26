@@ -2,7 +2,7 @@
 
 # Coverage decisions — 2026-12-26
 
-- **Due-date consistency pilot.** A fresh-account UI test now sets and clears a task's due date, verifies each result through an independent GET, then checks reload and the task list. Existing API tests and FN-20 did not cover this combined flow. Two temporary save-handler mutations (fake saving and fake clearing) both failed at the API assertions; the app source was restored. Details: [pilot evidence](docs/due-date-consistency-pilot.md). This is an author self-check, not an independent review or discovery of production defects.
+- **Due-date consistency pilot.** A fresh-account UI test now sets and clears a task's due date, verifies each result through an independent GET, then checks reload and the task list. Existing API tests and FN-20 did not cover this combined flow. Two temporary save-handler mutations (fake saving and fake clearing) both failed at the API assertions; the app source was restored. Details: [pilot evidence](docs/due-date-consistency-pilot.md). The author self-check was followed by an independent pre-merge review; controlled mutations are not discoveries of production defects.
 
 - **Requirement coverage is generated, not written by hand.** `scripts/traceability.mjs` links tests to requirements by Playwright tags, by IDs in titles and through the defect catalogue (a detector checks the requirement its defect breaks). A hand-kept table goes stale on the first new test; a generated one is checked in CI.
 - **Six requirements are not automated, and say why**: FR-10.1, FR-10.2, NFR-1, NFR-5, NFR-6, NFR-7 (code review or CI). An empty cell would hide the difference between "forgotten" and "checked another way".
@@ -42,7 +42,7 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 
 # Решения по покрытию — 26.12.2026
 
-- **Пилот согласованности срока.** UI-тест на отдельном аккаунте задаёт и очищает срок задачи, проверяет каждый результат независимым GET, затем перезагрузку и список задач. Существующие API-тесты и FN-20 не покрывали этот полный путь. Две временные мутации обработчика — имитация записи и имитация очистки — пойманы API-проверками; исходник восстановлен. Подробности: [доказательства пилота](docs/due-date-consistency-pilot.md#ru). Это самопроверка автором, не независимое ревью и не находка реальных дефектов.
+- **Пилот согласованности срока.** UI-тест на отдельном аккаунте задаёт и очищает срок задачи, проверяет каждый результат независимым GET, затем перезагрузку и список задач. Существующие API-тесты и FN-20 не покрывали этот полный путь. Две временные мутации обработчика — имитация записи и имитация очистки — пойманы API-проверками; исходник восстановлен. Подробности: [доказательства пилота](docs/due-date-consistency-pilot.md#ru). После самопроверки автором проведено независимое ревью перед слиянием; контролируемые мутации не являются находками реальных дефектов.
 
 - **Покрытие требований собирается скриптом, а не пишется вручную.** `scripts/traceability.mjs` связывает тесты с требованиями по тегам Playwright, по номерам в названиях и через каталог дефектов (детектор проверяет требование, которое нарушает его дефект). Ручная таблица устаревает с первым новым тестом, а собранную проверяет CI.
 - **Шесть требований не автоматизированы, и это объяснено**: FR-10.1, FR-10.2, NFR-1, NFR-5, NFR-6, NFR-7 (ревью кода или CI). Пустая ячейка скрыла бы разницу между «забыли» и «проверяется иначе».
