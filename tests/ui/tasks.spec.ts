@@ -5,7 +5,7 @@ import { uniqueTitle } from '../../playwright-utils/test-data';
 // so each test uses a unique title and scopes its assertions to its own task.
 
 test.describe('Tasks', () => {
-  test('user creates a task with tags and priority', async ({ page }) => {
+  test('user creates a task with tags and priority', { tag: '@FR-3.1' }, async ({ page }) => {
     const title = uniqueTitle('Write release notes');
 
     await page.goto('/tasks.html');
@@ -21,7 +21,7 @@ test.describe('Tasks', () => {
     await expect(page.getByLabel('Title')).toHaveValue('');
   });
 
-  test('duplicate tags are rejected', async ({ page }) => {
+  test('duplicate tags are rejected', { tag: ['@FR-3.4', '@UI-4'] }, async ({ page }) => {
     const title = uniqueTitle('Duplicate tags');
 
     await page.goto('/tasks.html');
@@ -33,7 +33,7 @@ test.describe('Tasks', () => {
     await expect(page.getByTestId('task-item').filter({ hasText: title })).toHaveCount(0);
   });
 
-  test('completing a task moves it from Open to Done', async ({ page, api }) => {
+  test('completing a task moves it from Open to Done', { tag: ['@FR-3.8', '@FR-3.9'] }, async ({ page, api }) => {
     // Arrange through the API: faster and independent of the creation form.
     const task = await api.task({ title: uniqueTitle('Complete me') });
     await page.goto('/tasks.html');
@@ -54,7 +54,7 @@ test.describe('Tasks', () => {
     expect((await (await api.getTask(task.id)).json()).task.done).toBe(true);
   });
 
-  test('deleting a task removes it from the list and the API', async ({ page, api }) => {
+  test('deleting a task removes it from the list and the API', { tag: ['@FR-3.11', '@UI-3'] }, async ({ page, api }) => {
     const task = await api.task({ title: uniqueTitle('Delete me') });
     await page.goto('/tasks.html');
 
@@ -65,7 +65,7 @@ test.describe('Tasks', () => {
     expect((await api.getTask(task.id)).status()).toBe(404);
   });
 
-  test('task list survives a page reload', async ({ page }) => {
+  test('task list survives a page reload', { tag: '@FR-2.3' }, async ({ page }) => {
     const title = uniqueTitle('Persisted');
 
     await page.goto('/tasks.html');
@@ -78,7 +78,7 @@ test.describe('Tasks', () => {
     await expect(page.getByTestId('task-item').filter({ hasText: title })).toBeVisible();
   });
 
-  test('shows an error when the API is unavailable', async ({ page }) => {
+  test('shows an error when the API is unavailable', { tag: '@FR-3.13' }, async ({ page }) => {
     // Network mocking: the create request fails with a server error.
     await page.route('**/api/tasks', async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
@@ -110,7 +110,7 @@ test.describe('Tasks in an isolated account', () => {
     await page.addInitScript(({ key, token }) => localStorage.setItem(key, token), { key: TOKEN_KEY, token });
   });
 
-  test('empty title shows a validation error and creates nothing', async ({ page, freshUser: { api } }) => {
+  test('empty title shows a validation error and creates nothing', { tag: ['@FR-3.2', '@UI-2'] }, async ({ page, freshUser: { api } }) => {
     await page.goto('/tasks.html');
     await expect(page.getByText('No tasks yet', { exact: true })).toBeVisible();
     const createRequest = page.waitForResponse(
@@ -128,7 +128,7 @@ test.describe('Tasks in an isolated account', () => {
     expect((await saved.json()).tasks).toEqual([]);
   });
 
-  test('newly created task appears before existing tasks and stays first after reload', async ({ page, freshUser: { api } }) => {
+  test('newly created task appears before existing tasks and stays first after reload', { tag: '@FR-3.7' }, async ({ page, freshUser: { api } }) => {
     const first = await api.task({ title: uniqueTitle('First') });
     const second = await api.task({ title: uniqueTitle('Second') });
     const title = uniqueTitle('Newest');
@@ -145,7 +145,7 @@ test.describe('Tasks in an isolated account', () => {
     await expect(rows).toHaveText(expected);
   });
 
-  test('HTML in a task title renders as literal text after creation and reload', async ({ page }) => {
+  test('HTML in a task title renders as literal text after creation and reload', { tag: '@FR-3.12' }, async ({ page }) => {
     const title = uniqueTitle('<img src="/missing" alt="injected" onerror="alert(1)"> & <b>text</b>');
     await page.goto('/tasks.html');
 
@@ -161,7 +161,7 @@ test.describe('Tasks in an isolated account', () => {
     await expect(page.getByRole('img', { name: 'injected' })).toHaveCount(0);
   });
 
-  test('filters expose exactly one pressed button and show the matching tasks', async ({ page, freshUser: { api } }) => {
+  test('filters expose exactly one pressed button and show the matching tasks', { tag: '@FR-3.8' }, async ({ page, freshUser: { api } }) => {
     const open = await api.task({ title: uniqueTitle('Open') });
     const done = await api.task({ title: uniqueTitle('Done') });
     expect((await api.updateTask(done.id, { done: true })).status()).toBe(200);

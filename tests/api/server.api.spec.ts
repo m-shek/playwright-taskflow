@@ -36,7 +36,7 @@ test.describe('Server: routing', () => {
   });
 });
 
-test.describe('Server: static files', () => {
+test.describe('Server: static files', { tag: '@NFR-2' }, () => {
   test('serves public JavaScript with its content type', async ({ request }) => {
     const response = await request.get('/api.js');
 
@@ -69,7 +69,7 @@ test.describe('Server: static files', () => {
   }
 });
 
-test.describe('Server: request body limit', () => {
+test.describe('Server: request body limit', { tag: '@NFR-3' }, () => {
   for (const { bytes, character, status } of [
     { bytes: 100_000, character: 'x', status: 201 },
     { bytes: 100_001, character: 'x', status: 413 },

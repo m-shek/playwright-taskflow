@@ -6,7 +6,10 @@
 
 **At a glance**
 
-- **532 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request.
+- **545 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request.
+- **Every requirement traced to its tests**: 95 of 101 requirements of both specifications are checked by automated tests, the other 6 by code review or CI with the reason stated; CI fails when a requirement loses its last test ([traceability](docs/traceability.md)).
+- **Code coverage of the app under test**, measured during the regular run: server and page code, with minimum thresholds in CI ([server](https://m-shek.github.io/playwright-taskflow/coverage/server/index.html), [pages](https://m-shek.github.io/playwright-taskflow/coverage/pages/index.html)).
+- **Manual checklists** for smoke and regression passes, adding a planted defect, test-design techniques and pull requests ([checklists](docs/checklists/README.md)).
 - **47 planted defects** from OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE and common functional bug classes; each is caught by its own detector test. [Live evidence: 47 of 47 caught](https://m-shek.github.io/playwright-taskflow/bug-report.html).
 - **18 real bugs found and fixed**: 10 by the tests and reviews, 8 by probing typical bug classes ([below](#real-bugs-found-by-the-tests)).
 - **MCP server for AI agents** ([below](#mcp-server-for-ai-agents)): an agent can list the defects, start the app with one switched on, reproduce it and prove the detector catches it.
@@ -19,7 +22,7 @@ The project shows two things:
 1. **Tests that pass on a correct application**: UI, API, access control, boundaries, parallel isolation.
 2. **Tests that find defects**: TaskFlow contains planted defects from OWASP Top 10:2025, OWASP API Security Top 10:2023 and CWE. Each one is off by default, can be switched on separately, and has a detector test that is proven to catch it.
 
-[Latest HTML report](https://m-shek.github.io/playwright-taskflow/) · [Defect evidence](https://m-shek.github.io/playwright-taskflow/bug-report.html) · [Status and priorities](STATUS.md) · [Requirements 1.0](docs/requirements.md) · [Requirements 2.0](docs/requirements-v2.md) · [Defect catalogue](docs/bug-catalog.md) · [Real findings](docs/findings/README.md) · [Backlog](docs/backlog.md)
+[Latest HTML report](https://m-shek.github.io/playwright-taskflow/) · [Defect evidence](https://m-shek.github.io/playwright-taskflow/bug-report.html) · [Status and priorities](STATUS.md) · [Requirements 1.0](docs/requirements.md) · [Requirements 2.0](docs/requirements-v2.md) · [Defect catalogue](docs/bug-catalog.md) · [Real findings](docs/findings/README.md) · [Traceability](docs/traceability.md) · [Checklists](docs/checklists/README.md) · [Backlog](docs/backlog.md)
 
 ## Bug hunting mode
 
@@ -105,16 +108,23 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
 | Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
-| UI | 60 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, the new-task draft (with a real back/forward cache restore), edit conflicts, the task page bound to the session it was opened with, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| UI | 66 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, the new-task draft (with a real back/forward cache restore), edit conflicts, the task page bound to the session it was opened with, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination, a label for every form field on every page, a revoked stored token sends the user to log in |
 | Real findings | 38 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
 | Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
 | Independent review 2026-12 (Codex + Claude) | 15 | Control and text-direction characters refused in usernames, display names and file names (ordinary right-to-left text still accepted); `Cache-Control: private, no-store` on attachment downloads and the CSV export |
+| Edge cases found by code coverage | 7 | Simultaneous sign-ups with one email or username, two users claiming one username, an avatar host that does not resolve, unsupported methods on shares, comments and attachments, random task ids, a token per sign-in |
 | Bug detectors | 47 | One per planted defect (table above) |
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-532 Playwright tests in total, plus 10 Node.js tests for defect report verdicts (`npm run test:report`).
+545 Playwright tests in total, plus 10 Node.js tests for defect report verdicts (`npm run test:report`).
+
+### Requirements and code coverage
+
+- **Requirements.** Tests carry requirement tags (`{ tag: '@FR-11.2' }`), so `npx playwright test --grep @FR-11.2` runs every test of one requirement. `npm run traceability` builds [docs/traceability.md](docs/traceability.md) from the tags, the titles and the defect catalogue; CI runs `npm run traceability:check`.
+- **Code.** `npm run test:coverage` runs the suite with V8 coverage of the server (through a loopback inspector, no app changes) and of the pages in Chromium, and writes `coverage/server/index.html` and `coverage/pages/index.html`. CI publishes both reports and fails below the thresholds in [playwright-utils/coverage.ts](playwright-utils/coverage.ts). About 90% of server lines and 85% of branches run in the secure suite; most of the rest are planted-defect branches, which run only in hunt mode. The report found seven untested cases, now in [edge-cases.api.spec.ts](tests/api/edge-cases.api.spec.ts).
+- **Checklists.** [docs/checklists](docs/checklists/README.md): a smoke pass, a regression checklist whose rows link to the tests that automate them, the steps to add a planted defect, test-design techniques with examples from this repo, and a [pull request template](.github/pull_request_template.md).
 
 ## How it is built
 
@@ -219,7 +229,7 @@ npm run test:hunt    # bug-hunting mode
 npm run report       # opens the HTML report
 ```
 
-Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration. `JWT_SECRET` sets the token signing key (random on every start otherwise). `DEV_OUTBOX=1` serves password reset e-mails at `/api/dev/outbox`; `DEV_FAULTS=1` adds `/api/dev/fail`, which raises a database error on purpose; the tests turn both on. `UPLOAD_DIR` sets where attachment files go (by default a per-run folder under `.data/`). The tests also start a local image stand (`scripts/image-stand.mjs`) and pass its origin in `AVATAR_TEST_ORIGIN`, the only loopback origin the avatar fetcher accepts.
+Other commands: `npm start` (app at http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`, `npm run test:coverage` (suite with code coverage), `npm run traceability` (rebuild the requirement table). Set `BASE_URL` to test a running instance. `BUGS=SEC-01 npm start` starts the app with a defect for manual exploration. `JWT_SECRET` sets the token signing key (random on every start otherwise). `DEV_OUTBOX=1` serves password reset e-mails at `/api/dev/outbox`; `DEV_FAULTS=1` adds `/api/dev/fail`, which raises a database error on purpose; the tests turn both on. `UPLOAD_DIR` sets where attachment files go (by default a per-run folder under `.data/`). The tests also start a local image stand (`scripts/image-stand.mjs`) and pass its origin in `AVATAR_TEST_ORIGIN`, the only loopback origin the avatar fetcher accepts.
 
 > Never expose a server started with `BUGS` to a network. The first account registered with `ADMIN_EMAIL` becomes the administrator without email confirmation, `DEV_OUTBOX=1` hands out reset links to anyone, `DEV_FAULTS=1` lets anyone trigger errors, and `AVATAR_TEST_ORIGIN` exempts one origin from the public-address rule: fine for a local demo, not for production.
 
@@ -238,8 +248,10 @@ tests/
   bugs/                one detector per planted defect, plus bug-mode checks
 playwright-utils/      fixtures, typed API client, test data
 scripts/hunt.mjs       runs detectors with BUGS set
+scripts/traceability.mjs  builds docs/traceability.md
+scripts/coverage.mjs   runs the suite with code coverage
 mcp/                   MCP server for AI agents and its tests
-docs/                  requirements, defect catalogue, manual bug reports (docs/bugs)
+docs/                  requirements, traceability, checklists, defect catalogue, manual bug reports (docs/bugs)
 .claude/               rules and skills for the AI agent
 .github/workflows/     CI and report publishing
 ```
@@ -257,7 +269,10 @@ docs/                  requirements, defect catalogue, manual bug reports (docs/
 
 **Коротко**
 
-- **532 теста Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request.
+- **545 тестов Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request.
+- **Каждое требование связано с тестами**: 95 из 101 требования обеих спецификаций проверяются автотестами, остальные 6 — ревью кода или CI, с объяснением; CI падает, если у требования не осталось ни одного теста ([трассировка](docs/traceability.md#ru)).
+- **Покрытие кода тестируемого приложения** замеряется в обычном прогоне: код сервера и страниц, с минимальными порогами в CI ([сервер](https://m-shek.github.io/playwright-taskflow/coverage/server/index.html), [страницы](https://m-shek.github.io/playwright-taskflow/coverage/pages/index.html)).
+- **Ручные чек-листы**: smoke и регрессия, добавление встроенного дефекта, техники тест-дизайна и pull request ([чек-листы](docs/checklists/README.md#ru)).
 - **47 встроенных дефектов** из OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE и типичных функциональных классов ошибок; каждый ловит свой тест-детектор. [Витрина: поймано 47 из 47](https://m-shek.github.io/playwright-taskflow/bug-report.html).
 - **18 реальных багов найдено и исправлено**: 10 — тестами и ревью, 8 — проверкой типичных классов ошибок ([ниже](#реальные-баги-найденные-тестами)).
 - **MCP-сервер для AI-агентов** ([ниже](#mcp-сервер-для-ai-агентов)): агент видит каталог дефектов, запускает приложение с нужным дефектом, воспроизводит его и доказывает, что детектор его ловит.
@@ -270,7 +285,7 @@ docs/                  requirements, defect catalogue, manual bug reports (docs/
 1. **Тесты проходят на правильном приложении**: UI, API, контроль доступа, граничные значения, параллельная изоляция.
 2. **Тесты находят дефекты**: в TaskFlow встроены дефекты из OWASP Top 10:2025, OWASP API Security Top 10:2023 и CWE. Каждый по умолчанию выключен, включается отдельно и имеет тест-детектор, который доказанно его ловит.
 
-[Свежий HTML-отчёт](https://m-shek.github.io/playwright-taskflow/) · [Витрина дефектов](https://m-shek.github.io/playwright-taskflow/bug-report.html) · [Статус и приоритеты](STATUS.md) · [ТЗ 1.0](docs/requirements.md) · [Требования 2.0](docs/requirements-v2.md) · [Каталог дефектов](docs/bug-catalog.md) · [Реальные находки](docs/findings/README.md) · [Реестр доработок](docs/backlog.md)
+[Свежий HTML-отчёт](https://m-shek.github.io/playwright-taskflow/) · [Витрина дефектов](https://m-shek.github.io/playwright-taskflow/bug-report.html) · [Статус и приоритеты](STATUS.md) · [ТЗ 1.0](docs/requirements.md) · [Требования 2.0](docs/requirements-v2.md) · [Каталог дефектов](docs/bug-catalog.md) · [Реальные находки](docs/findings/README.md) · [Трассировка](docs/traceability.md#ru) · [Чек-листы](docs/checklists/README.md#ru) · [Реестр доработок](docs/backlog.md)
 
 ## Режим охоты за багами
 
@@ -356,16 +371,23 @@ npm run test:hunt -- SEC-04    # только один дефект
 | API: комментарии | 9 | Кто может читать, писать и удалять; границы длины; порядок |
 | API: экспорт | 4 | Заголовки CSV и BOM, только свои задачи, кавычки и кириллица без потерь |
 | Сервер и устойчивость | 16 | Маршруты, методы, выход за public, лимит тела, равные даты, неверный Host, огромные номера страниц, уникальность имён с Unicode |
-| UI | 60 | Вход, сброс пароля, вложения, окно доступа (фокус, Esc, неактивный фон, 375 px), все страницы под CSP и блокировка внедрённой разметки, сроки и сводка, черновик новой задачи (с настоящим возвратом из кэша страниц), конфликты правок, страница задачи привязана к сессии, с которой открыта, задачи, совместная работа в двух браузерах, комментарии и разметка, поиск по ссылке, скачивание CSV, пагинация |
+| UI | 66 | Вход, сброс пароля, вложения, окно доступа (фокус, Esc, неактивный фон, 375 px), все страницы под CSP и блокировка внедрённой разметки, сроки и сводка, черновик новой задачи (с настоящим возвратом из кэша страниц), конфликты правок, страница задачи привязана к сессии, с которой открыта, задачи, совместная работа в двух браузерах, комментарии и разметка, поиск по ссылке, скачивание CSV, пагинация, подпись у каждого поля формы на каждой странице, отозванный сохранённый токен отправляет на вход |
 | Реальные находки | 38 | Невидимый текст, лимиты в видимых символах, длинные слова, размер цели, фильтры в адресе, возврат после входа с защитой от открытого редиректа, подтверждение удаления, согласованные лимиты клиента и сервера |
 | Независимое ревью (Codex) | 26 | Гонки с отзывом прав, блокировкой и удалением; кодированные редиректы; HTML везде как текст; счётчики тегов и имени; Escape в диалогах; вёрстка на 375 px; многозначные номера страниц |
 | Независимое ревью этапа 3 (Codex) | 17 | Точные границы сроков на сервере с управляемыми часами (JWT 8 ч, ссылка сброса 30 мин, блокировка 15 мин), только HS256 даже при верной подписи, параллельное подтверждение сброса, обход блокировки через X-Forwarded-For невозможен, испорченные тела запросов, ожидающая смена пароля после выхода, сброса или другой смены |
 | Независимое ревью 12.2026 (Codex + Claude) | 15 | Управляющие символы и символы смены направления текста отклоняются в именах пользователей, отображаемых именах и именах файлов (обычный текст справа налево принимается); `Cache-Control: private, no-store` при скачивании вложений и экспорте CSV |
+| Граничные случаи по отчёту покрытия | 7 | Одновременная регистрация с одним email или именем, два пользователя претендуют на одно имя, неразрешимое имя хоста аватара, неподдерживаемые методы для доступа, комментариев и вложений, случайные id задач, свой токен на каждый вход |
 | Детекторы дефектов | 47 | По одному на каждый встроенный дефект (таблица выше) |
 | Режим дефектов | 11 | Точный набор дефектов, детектор на каждый дефект, полоса на шести страницах, привязка к 127.0.0.1, неизвестные ID |
 | Подготовка | 1 | Вход и сохранение состояния браузера |
 
-Всего 532 теста Playwright и 10 тестов Node.js для результатов витрины (`npm run test:report`).
+Всего 545 тестов Playwright и 10 тестов Node.js для результатов витрины (`npm run test:report`).
+
+### Покрытие требований и кода
+
+- **Требования.** У тестов есть теги требований (`{ tag: '@FR-11.2' }`), поэтому `npx playwright test --grep @FR-11.2` запускает все тесты одного требования. `npm run traceability` собирает [docs/traceability.md](docs/traceability.md#ru) из тегов, названий тестов и каталога дефектов; CI запускает `npm run traceability:check`.
+- **Код.** `npm run test:coverage` прогоняет набор с замером V8: сервер — через инспектор на 127.0.0.1, без изменений в приложении, страницы — в Chromium. Отчёты: `coverage/server/index.html` и `coverage/pages/index.html`. CI публикует оба и падает ниже порогов из [playwright-utils/coverage.ts](playwright-utils/coverage.ts). В защищённом прогоне выполняется около 90% строк и 85% ветвлений сервера; почти всё остальное — ветки встроенных дефектов, они работают только в режиме охоты. Отчёт нашёл семь непроверенных случаев, теперь они в [edge-cases.api.spec.ts](tests/api/edge-cases.api.spec.ts).
+- **Чек-листы.** [docs/checklists](docs/checklists/README.md#ru): smoke-проход, регрессионный чек-лист со ссылками на тесты, которые автоматизируют каждый пункт, шаги добавления встроенного дефекта, техники тест-дизайна с примерами из проекта и [шаблон pull request](.github/pull_request_template.md).
 
 ## Как устроено
 
@@ -470,7 +492,7 @@ npm run test:hunt    # режим охоты за багами
 npm run report       # открывает HTML-отчёт
 ```
 
-Другие команды: `npm start` (приложение на http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`. Чтобы тестировать уже запущенный экземпляр, задайте `BASE_URL`. `BUGS=SEC-01 npm start` запускает приложение с дефектом для ручного исследования. `JWT_SECRET` задаёт ключ подписи токенов (иначе он случайный при каждом запуске). `DEV_OUTBOX=1` открывает письма сброса пароля по адресу `/api/dev/outbox`; `DEV_FAULTS=1` добавляет `/api/dev/fail`, который намеренно вызывает ошибку базы; тесты включают оба. `UPLOAD_DIR` задаёт папку для файлов вложений (по умолчанию своя папка на каждый запуск внутри `.data/`). Тесты также запускают локальный стенд картинок (`scripts/image-stand.mjs`) и передают его адрес в `AVATAR_TEST_ORIGIN` — единственный локальный адрес, который принимает загрузчик аватаров.
+Другие команды: `npm start` (приложение на http://localhost:3000), `npm run test:api`, `npm run test:ui`, `npm run test:bugs`, `npm run typecheck`, `npm run test:coverage` (набор с замером покрытия кода), `npm run traceability` (пересобрать таблицу требований). Чтобы тестировать уже запущенный экземпляр, задайте `BASE_URL`. `BUGS=SEC-01 npm start` запускает приложение с дефектом для ручного исследования. `JWT_SECRET` задаёт ключ подписи токенов (иначе он случайный при каждом запуске). `DEV_OUTBOX=1` открывает письма сброса пароля по адресу `/api/dev/outbox`; `DEV_FAULTS=1` добавляет `/api/dev/fail`, который намеренно вызывает ошибку базы; тесты включают оба. `UPLOAD_DIR` задаёт папку для файлов вложений (по умолчанию своя папка на каждый запуск внутри `.data/`). Тесты также запускают локальный стенд картинок (`scripts/image-stand.mjs`) и передают его адрес в `AVATAR_TEST_ORIGIN` — единственный локальный адрес, который принимает загрузчик аватаров.
 
 > Никогда не открывайте в сеть сервер, запущенный с `BUGS`. Первый аккаунт с адресом `ADMIN_EMAIL` становится администратором без подтверждения email, `DEV_OUTBOX=1` раздаёт ссылки сброса кому угодно, `DEV_FAULTS=1` позволяет кому угодно вызывать ошибки, а `AVATAR_TEST_ORIGIN` снимает запрет на внутренний адрес для одного origin: для локальной демонстрации это нормально, для продакшена — нет.
 
@@ -489,8 +511,10 @@ tests/
   bugs/                по детектору на каждый дефект и проверки режима дефектов
 playwright-utils/      фикстуры, типизированный API-клиент, тестовые данные
 scripts/hunt.mjs       запускает детекторы с переменной BUGS
+scripts/traceability.mjs  собирает docs/traceability.md
+scripts/coverage.mjs   прогоняет набор с замером покрытия
 mcp/                   MCP-сервер для AI-агентов и его тесты
-docs/                  требования, каталог дефектов, ручные отчёты о багах (docs/bugs)
+docs/                  требования, трассировка, чек-листы, каталог дефектов, ручные отчёты о багах (docs/bugs)
 .claude/               правила и навыки для AI-агента
 .github/workflows/     CI и публикация отчёта
 ```

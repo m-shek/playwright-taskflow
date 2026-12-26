@@ -5,7 +5,7 @@ import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 // FR-12: roles and administration. Access-control detectors are in tests/bugs (SEC-03, SEC-06).
 
 test.describe('Admin API', () => {
-  test('the admin sees every user with role, status and task count', async ({ adminApi, freshUser }) => {
+  test('the admin sees every user with role, status and task count', { tag: ['@FR-12.2', '@FR-12.4'] }, async ({ adminApi, freshUser }) => {
     await freshUser.api.task({ title: uniqueTitle() });
     await freshUser.api.task({ title: uniqueTitle() });
 
@@ -27,7 +27,7 @@ test.describe('Admin API', () => {
     });
   });
 
-  test('a blocked user loses current sessions and cannot log in again', async ({
+  test('a blocked user loses current sessions and cannot log in again', { tag: '@FR-12.3' }, async ({
     adminApi,
     freshUser,
     request,
@@ -57,7 +57,7 @@ test.describe('Admin API', () => {
     expect((await adminApi.me()).status()).toBe(200);
   });
 
-  test('registering with a non-admin email never grants the admin role', async ({ anonApi }) => {
+  test('registering with a non-admin email never grants the admin role', { tag: '@FR-12.1' }, async ({ anonApi }) => {
     const response = await anonApi.register(buildUser());
 
     expect((await response.json()).user.role).toBe('user');

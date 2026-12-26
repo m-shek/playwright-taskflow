@@ -102,7 +102,7 @@ test('[R-07] deleting a task asks for confirmation and can be cancelled', async 
   expect((await api.getTask(task.id)).status()).toBe(404);
 });
 
-test('[R-08] the title field counts visible characters and enforces the server limit', async ({ page, freshUser: { api }, signIn }) => {
+test('[R-08] the title field counts visible characters and enforces the server limit', { tag: '@FR-5.4' }, async ({ page, freshUser: { api }, signIn }) => {
   await signIn(page, api.authToken!);
   await page.goto('/tasks.html');
   const title = page.getByLabel('Title');
@@ -120,7 +120,7 @@ test('[R-08] the title field counts visible characters and enforces the server l
   expect(posts, 'nothing is sent while over the limit').toEqual([]);
 });
 
-test('[R-08] the comment field counts visible characters against the server limit', async ({ page, freshUser: { api }, signIn }) => {
+test('[R-08] the comment field counts visible characters against the server limit', { tag: '@FR-5.4' }, async ({ page, freshUser: { api }, signIn }) => {
   const task = await api.task({ title: uniqueTitle() });
   await signIn(page, api.authToken!);
   await page.goto(`/task.html?id=${task.id}`);

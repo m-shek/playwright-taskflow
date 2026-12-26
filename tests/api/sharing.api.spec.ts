@@ -13,7 +13,7 @@ async function anotherUser(request: ConstructorParameters<typeof ApiClient>[0]):
 }
 
 test.describe('Sharing API', () => {
-  test('a viewer reads the task and finds it under shared tasks, not in own list', async ({ freshUser: owner, request }) => {
+  test('a viewer reads the task and finds it under shared tasks, not in own list', { tag: ['@FR-14.1', '@FR-14.4'] }, async ({ freshUser: owner, request }) => {
     const viewer = await anotherUser(request);
     const task = await owner.api.task({ title: uniqueTitle('Shared') });
 
@@ -29,7 +29,7 @@ test.describe('Sharing API', () => {
     expect((await viewer.api.taskPage()).tasks).toEqual([]);
   });
 
-  test('an editor changes the task but cannot delete it or manage access', async ({ freshUser: owner, request }) => {
+  test('an editor changes the task but cannot delete it or manage access', { tag: ['@FR-14.1', '@FR-14.2'] }, async ({ freshUser: owner, request }) => {
     const editor = await anotherUser(request);
     const third = await anotherUser(request);
     const task = await owner.api.task({ title: uniqueTitle('Editable') });
@@ -60,7 +60,7 @@ test.describe('Sharing API', () => {
     ]);
   });
 
-  test('the owner revokes access and the task disappears for the other user', async ({ freshUser: owner, request }) => {
+  test('the owner revokes access and the task disappears for the other user', { tag: '@FR-14.3' }, async ({ freshUser: owner, request }) => {
     const user = await anotherUser(request);
     const task = await owner.api.task({ title: uniqueTitle('Revoked') });
     await owner.api.share(task.id, user.user.username, 'viewer');
@@ -106,7 +106,7 @@ test.describe('Sharing API', () => {
       expect((await user.api.getTask(task.id)).status()).toBe(200);
     });
 
-    test("a stranger cannot see or manage another user's sharing", async ({ freshUser: owner, request }) => {
+    test("a stranger cannot see or manage another user's sharing", { tag: '@FR-14.2' }, async ({ freshUser: owner, request }) => {
       const stranger = await anotherUser(request);
       const task = await owner.api.task({ title: uniqueTitle() });
 

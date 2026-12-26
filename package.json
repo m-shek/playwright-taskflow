@@ -17,6 +17,9 @@
     "test:report": "node --test tests/report/defect-report.test.mjs",
     "test:mcp": "node --test mcp/server.test.mjs",
     "test:mcp:e2e": "node --test mcp/hunt.integration.test.mjs",
+    "test:coverage": "node scripts/coverage.mjs",
+    "traceability": "node scripts/traceability.mjs",
+    "traceability:check": "node scripts/traceability.mjs --check",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit"
   },
@@ -28,6 +31,7 @@
     "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "monocart-coverage-reports": "^3.3.3",
     "typescript": "^7.1.2",
     "zod": "^4.6.7"
   }

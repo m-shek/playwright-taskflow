@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import { ADMIN } from './playwright-utils/test-data';
 import { APP_PORT, HUNT_MODE, STAND_ORIGIN, STAND_PORT } from './playwright-utils/stand';
+import { COVERAGE, INSPECT_PORT, SERVER_RAW_DIR } from './playwright-utils/coverage';
 
 // Bug-hunt mode (BUGS=...) uses its own ports and never reuses a running server,
 // so detectors cannot silently run against a secure instance. It runs only the
@@ -9,7 +10,8 @@ const BUGS = process.env.BUGS ?? '';
 // 127.0.0.1 rather than localhost: in bug mode the server listens on IPv4 loopback only.
 const baseURL = process.env.BASE_URL ?? `http://127.0.0.1:${APP_PORT}`;
 const isCI = !!process.env.CI;
-const reuseExistingServer = !isCI && !HUNT_MODE;
+// A coverage run (COVERAGE=1) needs its own instrumented server, so it never reuses one either.
+const reuseExistingServer = !isCI && !HUNT_MODE && !COVERAGE;
 
 const regularProjects = [
   { name: 'setup', testMatch: /auth\.setup\.ts/ },
@@ -40,6 +42,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: HUNT_MODE ? [bugsProject] : [...regularProjects, bugsProject],
+  // Writes coverage/server and coverage/pages after the run; see playwright-utils/coverage.ts.
+  globalSetup: COVERAGE ? './playwright-utils/coverage-setup.ts' : undefined,
   // Starts the app under test and the local image stand, unless BASE_URL points at a running instance.
   webServer: process.env.BASE_URL
     ? undefined
@@ -51,7 +55,8 @@ export default defineConfig({
           env: { STAND_PORT: String(STAND_PORT) },
         },
         {
-          command: 'node app/server.js',
+          // Coverage: V8 counters from the start, and a loopback inspector to ask for them at the end.
+          command: COVERAGE ? `node --inspect=127.0.0.1:${INSPECT_PORT} app/server.js` : 'node app/server.js',
           url: `${baseURL}/api/health`,
           reuseExistingServer,
           // DEV_OUTBOX: tests read password reset e-mails from /api/dev/outbox.
@@ -64,6 +69,7 @@ export default defineConfig({
             DEV_OUTBOX: '1',
             DEV_FAULTS: '1',
             AVATAR_TEST_ORIGIN: STAND_ORIGIN,
+            ...(COVERAGE ? { NODE_V8_COVERAGE: SERVER_RAW_DIR } : {}),
           },
         },
       ],

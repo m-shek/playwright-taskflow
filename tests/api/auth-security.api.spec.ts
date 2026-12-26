@@ -149,7 +149,7 @@ test.describe('Password change (FR-13.2)', () => {
 });
 
 test.describe('Password reset (FR-19)', () => {
-  test('sends a one-time link that is valid for 30 minutes and keeps the token out of the query', async ({
+  test('sends a one-time link that is valid for 30 minutes and keeps the token out of the query', { tag: '@FR-19.2' }, async ({
     freshUser: { user, api },
   }) => {
     expect((await api.requestReset(user.email.toUpperCase())).status()).toBe(202);
@@ -160,7 +160,7 @@ test.describe('Password reset (FR-19)', () => {
     expect(Date.parse(mail.expiresAt) - Date.parse(mail.sentAt)).toBe(30 * 60_000);
   });
 
-  test('sets the new password and signs out every session', async ({ freshUser: { user, api } }) => {
+  test('sets the new password and signs out every session', { tag: '@FR-19.2' }, async ({ freshUser: { user, api } }) => {
     const token = await api.resetToken(user.email);
 
     expect((await api.confirmReset(token, 'Reset-pass-123')).status()).toBe(204);
@@ -191,7 +191,7 @@ test.describe('Password reset (FR-19)', () => {
   });
 
   for (const [name, token] of Object.entries({ 'a made-up token': 'x'.repeat(43), 'an empty token': '', 'a number': 42 })) {
-    test(`${name} is refused with 400`, async ({ anonApi }) => {
+    test(`${name} is refused with 400`, { tag: '@FR-19.3' }, async ({ anonApi }) => {
       const response = await anonApi.confirmReset(token, 'Reset-pass-123');
 
       expect(response.status()).toBe(400);

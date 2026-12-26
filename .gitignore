@@ -13,3 +13,6 @@ node_modules/
 
 # Attachment files written by local runs
 /.data/
+
+# Code coverage reports (COVERAGE=1)
+/coverage/

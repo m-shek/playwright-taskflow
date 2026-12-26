@@ -1,6 +1,13 @@
 **English** · [Русский](#ru)
 
-# Review decisions — 2026-12-26
+# Coverage decisions — 2026-12-26
+
+- **Requirement coverage is generated, not written by hand.** `scripts/traceability.mjs` links tests to requirements by Playwright tags, by IDs in titles and through the defect catalogue (a detector checks the requirement its defect breaks). A hand-kept table goes stale on the first new test; a generated one is checked in CI.
+- **Six requirements are not automated, and say why**: FR-10.1, FR-10.2, NFR-1, NFR-5, NFR-6, NFR-7 (code review or CI). An empty cell would hide the difference between "forgotten" and "checked another way".
+- **Code coverage through the inspector, not through app code.** The server runs with `NODE_V8_COVERAGE` and a loopback inspector only when `COVERAGE=1`; teardown asks it for the counters. Windows kills the web server without a graceful exit, so waiting for exit would lose the data, and a coverage endpoint in the app would be a new attack surface.
+- **Thresholds follow the V8 numbers** shown in the HTML report, a little below the measured values. Most uncovered server lines are planted-defect branches: measuring the hunt run as well would add noise, not confidence.
+- **The report led to tests, not to chasing a number**: seven cases the secure suite never reached (simultaneous sign-ups, an unresolvable avatar host, unsupported methods on sub-resources, random ids) and two requirements without tests (labels on every form field, a revoked stored token). Each new test was checked against a deliberately broken app.
+
 
 Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the tests, utilities and documents, checked every Codex finding against the code and made the changes.
 
@@ -29,9 +36,16 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 ---
 
 <a id="ru"></a>
-[English](#review-decisions--2026-12-26) · **Русский**
+[English](#coverage-decisions--2026-12-26) · **Русский**
 
-# Решения по ревью — 26.12.2026
+# Решения по покрытию — 26.12.2026
+
+- **Покрытие требований собирается скриптом, а не пишется вручную.** `scripts/traceability.mjs` связывает тесты с требованиями по тегам Playwright, по номерам в названиях и через каталог дефектов (детектор проверяет требование, которое нарушает его дефект). Ручная таблица устаревает с первым новым тестом, а собранную проверяет CI.
+- **Шесть требований не автоматизированы, и это объяснено**: FR-10.1, FR-10.2, NFR-1, NFR-5, NFR-6, NFR-7 (ревью кода или CI). Пустая ячейка скрыла бы разницу между «забыли» и «проверяется иначе».
+- **Покрытие кода — через инспектор, а не через код приложения.** Сервер запускается с `NODE_V8_COVERAGE` и инспектором на 127.0.0.1 только при `COVERAGE=1`; в конце прогона у него запрашиваются счётчики. Windows завершает веб-сервер без штатного выхода, поэтому ожидание выхода теряло бы данные, а отдельный адрес в приложении стал бы новой поверхностью атаки.
+- **Пороги — по цифрам V8** из HTML-отчёта, чуть ниже замеренных. Большая часть непокрытых строк сервера — ветки встроенных дефектов: замер ещё и режима охоты добавил бы шум, а не уверенность.
+- **Отчёт привёл к тестам, а не к погоне за процентом**: семь случаев, до которых защищённый набор не доходил (одновременная регистрация, неразрешимое имя хоста аватара, неподдерживаемые методы, случайные id), и два требования без тестов (подписи у полей форм, отозванный сохранённый токен). Каждый новый тест проверен на намеренно сломанном приложении.
+
 
 Codex проверил приложение, MCP-сервер и CI (только чтение); Claude проверил тесты, утилиты и документы, сверил каждую находку Codex с кодом и внёс правки.
 

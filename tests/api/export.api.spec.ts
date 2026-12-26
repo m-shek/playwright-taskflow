@@ -5,7 +5,7 @@ import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 // FR-20: CSV export. The formula-injection detector is tests/bugs/SEC-12.
 
 test.describe('Export API', () => {
-  test('downloads a UTF-8 CSV attachment with a header row', async ({ freshUser: { api } }) => {
+  test('downloads a UTF-8 CSV attachment with a header row', { tag: '@FR-20.1' }, async ({ freshUser: { api } }) => {
     const response = await api.exportCsv();
 
     expect(response.status()).toBe(200);
@@ -15,7 +15,7 @@ test.describe('Export API', () => {
     expect(text.startsWith('﻿id,title,tags,priority,done,due,createdAt\r\n')).toBe(true);
   });
 
-  test("exports only the user's own tasks with every field", async ({ freshUser: { api }, anonApi: other }) => {
+  test("exports only the user's own tasks with every field", { tag: '@FR-20.1' }, async ({ freshUser: { api }, anonApi: other }) => {
     const mine = await api.task({ title: uniqueTitle('Mine'), tags: ['qa', 'release'], priority: 'high', due: '2030-05-01' });
     await api.updateTask(mine.id, { done: true });
     await other.signUp(buildUser());
@@ -37,7 +37,7 @@ test.describe('Export API', () => {
     expect(records.map((r) => r.title).sort()).toEqual([...titles].sort());
   });
 
-  test('requires authentication', async ({ anonApi }) => {
+  test('requires authentication', { tag: '@FR-20.1' }, async ({ anonApi }) => {
     expect((await anonApi.exportCsv()).status()).toBe(401);
   });
 });

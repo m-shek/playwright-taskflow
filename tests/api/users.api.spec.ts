@@ -5,7 +5,7 @@ import { buildUser, uniqueId } from '../../playwright-utils/test-data';
 const JWT_FORMAT = /^[\w-]+\.[\w-]+\.[\w-]{43}$/;
 
 test.describe('Users API: registration', () => {
-  test('registers a user and never returns the password', async ({ anonApi }) => {
+  test('registers a user and never returns the password', { tag: ['@FR-1.1', '@FR-1.7'] }, async ({ anonApi }) => {
     const user = buildUser();
 
     const response = await anonApi.register(user);
@@ -31,7 +31,7 @@ test.describe('Users API: registration', () => {
     { length: 20, status: 201 },
     { length: 21, status: 422 },
   ]) {
-    test(`username of ${length} characters returns ${status}`, async ({ anonApi }) => {
+    test(`username of ${length} characters returns ${status}`, { tag: '@FR-1.2' }, async ({ anonApi }) => {
       // Three BMP characters exercise the same length boundary with 36 random
       // bits, instead of only 256 possible names ("u" + two hex digits).
       const id = uniqueId();
@@ -56,7 +56,7 @@ test.describe('Users API: registration', () => {
     { length: 64, status: 201 },
     { length: 65, status: 422 },
   ]) {
-    test(`password of ${length} characters returns ${status}`, async ({ anonApi }) => {
+    test(`password of ${length} characters returns ${status}`, { tag: '@FR-1.4' }, async ({ anonApi }) => {
       const response = await anonApi.register(buildUser({ password: 'p'.repeat(length) }));
 
       expect(response.status()).toBe(status);
@@ -65,7 +65,7 @@ test.describe('Users API: registration', () => {
   }
 
   for (const email of ['plainaddress', 'no-domain@', '@no-user.test', 'spaces in@mail.test']) {
-    test(`rejects invalid email "${email}"`, async ({ anonApi }) => {
+    test(`rejects invalid email "${email}"`, { tag: '@FR-1.3' }, async ({ anonApi }) => {
       const response = await anonApi.register(buildUser({ email }));
 
       expect(response.status()).toBe(422);
@@ -73,7 +73,7 @@ test.describe('Users API: registration', () => {
     });
   }
 
-  test('rejects a duplicate email regardless of letter case', async ({ anonApi }) => {
+  test('rejects a duplicate email regardless of letter case', { tag: '@FR-1.5' }, async ({ anonApi }) => {
     const user = buildUser();
     await anonApi.register(user);
 
@@ -88,7 +88,7 @@ test.describe('Users API: registration', () => {
     });
   });
 
-  test('rejects a duplicate username regardless of letter case', async ({ anonApi }) => {
+  test('rejects a duplicate username regardless of letter case', { tag: '@FR-1.5' }, async ({ anonApi }) => {
     const user = buildUser();
     await anonApi.register(user);
 
@@ -117,7 +117,7 @@ test.describe('Users API: registration', () => {
 
 test.describe('Users API: login', () => {
   for (const variant of ['uppercase', 'whitespace', 'both'] as const) {
-    test(`normalises ${variant} email and authenticates the same user`, async ({ request, anonApi }) => {
+    test(`normalises ${variant} email and authenticates the same user`, { tag: ['@FR-1.3', '@FR-2.1'] }, async ({ request, anonApi }) => {
       const user = buildUser();
       const registration = await anonApi.register(user);
       expect(registration.status()).toBe(201);
@@ -137,7 +137,7 @@ test.describe('Users API: login', () => {
     });
   }
 
-  test('returns a token for valid credentials', async ({ anonApi }) => {
+  test('returns a token for valid credentials', { tag: '@FR-2.1' }, async ({ anonApi }) => {
     const user = buildUser();
     await anonApi.register(user);
 
@@ -147,7 +147,7 @@ test.describe('Users API: login', () => {
     expect((await response.json()).token).toMatch(JWT_FORMAT);
   });
 
-  test('uses the same message for a wrong password and an unknown email', async ({ anonApi }) => {
+  test('uses the same message for a wrong password and an unknown email', { tag: '@FR-2.2' }, async ({ anonApi }) => {
     const user = buildUser();
     await anonApi.register(user);
 
@@ -159,7 +159,7 @@ test.describe('Users API: login', () => {
     expect(await wrongPassword.json()).toEqual(await unknownEmail.json());
   });
 
-  test('invalidates the token on logout', async ({ request, anonApi }) => {
+  test('invalidates the token on logout', { tag: '@FR-2.4' }, async ({ request, anonApi }) => {
     const token = await anonApi.signUp(buildUser());
     const headers = { Authorization: `Bearer ${token}` };
 

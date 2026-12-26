@@ -1,6 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { ApiClient } from './api-client';
+import { COVERAGE, coverageOptions } from './coverage';
 import { ADMIN, buildUser, type NewUser } from './test-data';
 
 export const AUTH_FILE = 'playwright/.auth/user.json';
@@ -74,6 +75,18 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         [TOKEN_KEY, token],
       );
     });
+  },
+
+  // COVERAGE=1: records the JavaScript this page runs (see coverage.ts). Otherwise the stock page.
+  page: async ({ page, browserName }, use) => {
+    if (!COVERAGE || browserName !== 'chromium') return use(page);
+    await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    await use(page);
+    // A test may have closed its page; that page's data is lost, the rest of the run is not.
+    const data = await page.coverage.stopJSCoverage().catch(() => []);
+    if (!data.length) return;
+    const { CoverageReport } = await import('monocart-coverage-reports');
+    await new CoverageReport(coverageOptions('pages')).add(data);
   },
 
   anonApi: async ({ request }, use) => {

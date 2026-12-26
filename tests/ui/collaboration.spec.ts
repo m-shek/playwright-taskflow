@@ -8,7 +8,7 @@ import { buildUser, uniqueId, uniqueTitle } from '../../playwright-utils/test-da
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('Collaboration', () => {
-  test('owner shares a task; the viewer finds it and can only read and comment', async ({
+  test('owner shares a task; the viewer finds it and can only read and comment', { tag: ['@FR-14.1', '@FR-14.4'] }, async ({
     browser,
     page,
     freshUser: owner,
@@ -50,7 +50,7 @@ test.describe('Collaboration', () => {
     await expect(page.getByTestId('comment').filter({ hasText: 'Looks good to me' })).toContainText(viewerUser.username);
   });
 
-  test('owner revokes access from the task page', async ({ page, freshUser: owner, signIn, request }) => {
+  test('owner revokes access from the task page', { tag: '@FR-14.3' }, async ({ page, freshUser: owner, signIn, request }) => {
     const user = buildUser();
     const userApi = new ApiClient(request);
     await userApi.signUp(user);
@@ -106,7 +106,7 @@ test.describe('Collaboration', () => {
     await expect(tab1.getByRole('textbox', { name: 'Comment' })).toHaveValue('');
   });
 
-  test('comment markup renders bold, code and safe links', async ({ page, freshUser: { api }, signIn }) => {
+  test('comment markup renders bold, code and safe links', { tag: '@FR-15.2' }, async ({ page, freshUser: { api }, signIn }) => {
     const task = await api.task({ title: uniqueTitle('Markup') });
     await signIn(page, api.authToken!);
 
@@ -145,7 +145,7 @@ test.describe('Collaboration', () => {
 });
 
 test.describe('Search and export in the task list', () => {
-  test('search updates the address, shows matching tasks and clears', async ({ page, freshUser: { api }, signIn }) => {
+  test('search updates the address, shows matching tasks and clears', { tag: ['@FR-11.1', '@FR-11.4'] }, async ({ page, freshUser: { api }, signIn }) => {
     const word = `kiwi${uniqueId()}`;
     const match = await api.task({ title: `Buy ${word}` });
     const other = await api.task({ title: uniqueTitle('Other') });
@@ -188,7 +188,7 @@ test.describe('Search and export in the task list', () => {
     await expect(page.getByText('No tasks match your search')).toBeVisible();
   });
 
-  test('Export CSV downloads the task list', async ({ page, freshUser: { api }, signIn }) => {
+  test('Export CSV downloads the task list', { tag: '@FR-20.1' }, async ({ page, freshUser: { api }, signIn }) => {
     const task = await api.task({ title: uniqueTitle('Exported') });
     await signIn(page, api.authToken!);
     await page.goto('/tasks.html');

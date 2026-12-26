@@ -40,7 +40,7 @@ for (const next of ['/%2F%2Fevil.example/', '/%5Cevil.example/', '/task.html?val
   });
 }
 
-test('registration counts username graphemes and rejects overflow without a request', async ({ page }) => {
+test('registration counts username graphemes and rejects overflow without a request', { tag: '@FR-5.4' }, async ({ page }) => {
   const user = buildUser();
   await page.goto('/register.html');
   await page.getByLabel('Email').fill(user.email);
@@ -54,7 +54,7 @@ test('registration counts username graphemes and rejects overflow without a requ
   expect(posts).toEqual([]);
 });
 
-test('tags count normalized graphemes and reject overflow without a request', async ({ page, freshUser: { api }, signIn }) => {
+test('tags count normalized graphemes and reject overflow without a request', { tag: '@FR-5.4' }, async ({ page, freshUser: { api }, signIn }) => {
   await signIn(page, api.authToken!);
   await page.goto('/tasks.html');
   await page.getByLabel('Title', { exact: true }).fill(uniqueTitle());
@@ -139,7 +139,7 @@ test('a multi-digit page survives reload and Back from a task', async ({ page, f
 });
 
 for (const field of ['title', 'comment'] as const) {
-  test(`${field} rejects too many UTF-16 units before sending`, async ({ page, freshUser: { api }, signIn }) => {
+  test(`${field} rejects too many UTF-16 units before sending`, { tag: ['@FR-5.2', '@FR-5.4'] }, async ({ page, freshUser: { api }, signIn }) => {
     const task = await api.task({ title: uniqueTitle() });
     await signIn(page, api.authToken!);
     await page.goto(field === 'title' ? '/tasks.html' : `/task.html?id=${task.id}`);
