@@ -5,6 +5,68 @@ import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 // Stage 5 in the browser: due dates, the overdue badge, the summary and edit conflicts.
 test.use({ storageState: { cookies: [], origins: [] } });
 
+test('due date changes and clearing survive API reads and page reloads', {
+  tag: ['@FR-17.1', '@FR-17.5'],
+}, async ({ page, freshUser: { api }, signIn }) => {
+  const task = await api.task({
+    title: uniqueTitle('Persisted due date'),
+    tags: ['planning'],
+    priority: 'high',
+    due: '2000-01-01',
+  });
+  await signIn(page, api.authToken!);
+  await page.goto('/tasks.html');
+  await page.getByRole('link', { name: task.title, exact: true }).click();
+  const due = page.getByTestId('task-due');
+  const dateInput = page.getByLabel('Due date', { exact: true });
+  await expect(dateInput).toHaveValue('2000-01-01');
+  await expect(due).toContainText('Overdue');
+
+  await dateInput.fill('2099-12-31');
+  await page.getByRole('button', { name: 'Save date', exact: true }).click();
+
+  await expect(due).toHaveText('Due 2099-12-31');
+  await expect(due).not.toContainText('Overdue');
+  // Read independently of the PATCH response: a plausible UI update is not proof of storage.
+  const saved = await api.getTask(task.id);
+  expect(saved.status()).toBe(200);
+  expect((await saved.json()).task).toMatchObject({
+    id: task.id,
+    title: task.title,
+    tags: ['planning'],
+    priority: 'high',
+    done: false,
+    due: '2099-12-31',
+  });
+  await page.reload();
+  await expect(dateInput).toHaveValue('2099-12-31');
+  await expect(due).toHaveText('Due 2099-12-31');
+
+  await dateInput.fill('');
+  await page.getByRole('button', { name: 'Save date', exact: true }).click();
+
+  await expect(due).toHaveText('No due date');
+  const cleared = await api.getTask(task.id);
+  expect(cleared.status()).toBe(200);
+  expect((await cleared.json()).task).toMatchObject({
+    id: task.id,
+    title: task.title,
+    tags: ['planning'],
+    priority: 'high',
+    done: false,
+    due: null,
+  });
+  await page.reload();
+  // The input starts empty: wait for loaded task data before checking it stays empty.
+  await expect(due).toHaveText('No due date');
+  await expect(dateInput).toHaveValue('');
+  await page.getByRole('link', { name: 'Back to my tasks', exact: true }).click();
+  const row = page.getByTestId('task-item').filter({ hasText: task.title });
+  await expect(row).toBeVisible();
+  await expect(row.locator('.due')).toHaveCount(0);
+  await expect(row.locator('.overdue')).toHaveCount(0);
+});
+
 test('a task created with a due date shows it, and a past date is marked overdue', async ({ page, freshUser: { api }, signIn }) => {
   await signIn(page, api.authToken!);
   await page.goto('/tasks.html');

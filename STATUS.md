@@ -2,7 +2,13 @@
 
 # TaskFlow — status and next steps
 
-Updated: **2026-12-26**. Branches: `fix/review-2026-12` (PR #12) and, on top of it, `feat/coverage-checklists`. Neither is merged yet.
+Updated: **2026-12-26**. The December review fixes (PR #12) and coverage/checklists (PR #13) are merged into `main`. The due-date consistency pilot builds on both.
+
+## Due-date consistency pilot (test/due-date-consistency-pilot)
+
+One new UI/API/reload test covers setting and clearing the due date with a fresh account. Both temporary fake-save/fake-clear mutations were caught by independent API reads; app source restored. [Scope and evidence](docs/due-date-consistency-pilot.md).
+
+Author self-check: typecheck passed; full regular suite **546 passed**, two workers, no retries (1.1 minutes); traceability check passed for 101 requirements and 546 tests. Coverage mode and hunt were not rerun for this test-only pilot.
 
 ## Coverage and checklists (feat/coverage-checklists)
 
@@ -51,7 +57,7 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 ## Next priorities
 
-1. Review and merge `fix/review-2026-12`, then `feat/coverage-checklists`.
+1. Keep the regular suite, traceability and coverage checks green as new tests are added; PR #12 and PR #13 are already merged.
 2. Raise the coverage thresholds as tests grow; the weakest spots are the task page branches and `app/files.js`.
 3. Decide on the open items in [docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12), especially the draft typed in the first moment.
 4. Assess the planned SEC-18 and FN-11: implement with deterministic detectors, or document why they are deferred.
@@ -64,7 +70,13 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 # TaskFlow — состояние и следующие шаги
 
-Обновлено: **26.12.2026**. Ветки: `fix/review-2026-12` (PR #12) и поверх неё `feat/coverage-checklists`. Обе ещё не слиты.
+Обновлено: **26.12.2026**. Исправления декабрьского ревью (PR #12) и покрытие с чек-листами (PR #13) слиты в `main`. Пилот согласованности срока опирается на оба изменения.
+
+## Пилот согласованности срока (test/due-date-consistency-pilot)
+
+Один новый UI/API/reload-тест проверяет изменение и очистку срока на отдельном аккаунте. Обе временные мутации — имитация записи и имитация очистки — пойманы независимым чтением API; исходник приложения восстановлен. [Границы и доказательства](docs/due-date-consistency-pilot.md).
+
+Самопроверка автором: typecheck пройден; полный обычный набор — **546 прошли**, два worker, без повторов (1,1 минуты); трассировка — 101 требование и 546 тестов. Режимы покрытия кода и hunt в этом пилоте не перезапускались.
 
 ## Покрытие и чек-листы (feat/coverage-checklists)
 
@@ -113,7 +125,7 @@ Codex проверил приложение, MCP-сервер и CI; Claude пр
 
 ## Следующие приоритеты
 
-1. Проверить и слить `fix/review-2026-12`, затем `feat/coverage-checklists`.
+1. Сохранять зелёными обычный набор, трассировку и проверки покрытия при добавлении тестов; PR #12 и PR #13 уже слиты.
 2. Поднимать пороги покрытия по мере роста тестов; слабее всего покрыты ветвления страницы задачи и `app/files.js`.
 3. Решить по открытым пунктам в [docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026), прежде всего по черновику, набранному в первый момент.
 4. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса.
