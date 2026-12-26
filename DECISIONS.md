@@ -1,5 +1,13 @@
 **English** · [Русский](#ru)
 
+# Quality decisions — 2026-12-26
+
+- **Page coverage across navigations.** Chromium drops a document's coverage counters as soon as a navigation away from it starts; holding the navigation request does not help, because the page answers no DevTools command while its navigation is pending. The `page` fixture therefore stops and restarts `page.coverage` just before every navigation the test makes (goto, reload, back, forward) and adds the parts up. Navigations a page starts itself cannot be caught in time, so the numbers stay a lower bound.
+- **Requirement parts instead of a "partial" flag.** A requirement that names several cases (FR-17.5: owner and editor) lists its parts in `scripts/traceability.mjs`, and a test names its part in the tag. A flag set by hand would go stale; a part without a test fails the check.
+- **Firefox and WebKit as an extra run, not the default.** The everyday run stays one browser and one install; `CROSS_BROWSER=1` runs the UI suite in the other two, in CI as its own job. NFR-7 still names Chromium as the supported browser. The back/forward cache tests are Chromium-only by design and are skipped there; the delete dialog test now opens the dialog from the keyboard, because Safari does not focus a button on a mouse click.
+- **`autocomplete="off"` on forms with typed text.** Firefox refills form fields after a reload, also when the reload happens because another user signed in, which broke UI-13. The login and registration forms keep autocomplete for password managers.
+- **Storage tested on a private server.** FR-10.2 is checked by starting a server on a database file, stopping it and starting it again; the default in-memory database is checked the same way. A file from the previous run's default upload folder answers 404, not a server error.
+
 # Coverage decisions — 2026-12-26
 
 - **Due-date consistency pilot.** A fresh-account UI test now sets and clears a task's due date, verifies each result through an independent GET, then checks reload and the task list. Existing API tests and FN-20 did not cover this combined flow. Two temporary save-handler mutations (fake saving and fake clearing) both failed at the API assertions; the app source was restored. Details: [pilot evidence](docs/due-date-consistency-pilot.md). The author self-check was followed by an independent pre-merge review; controlled mutations are not discoveries of production defects.
@@ -38,7 +46,15 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 ---
 
 <a id="ru"></a>
-[English](#coverage-decisions--2026-12-26) · **Русский**
+[English](#quality-decisions--2026-12-26) · **Русский**
+
+# Решения по качеству — 26.12.2026
+
+- **Покрытие страниц через переходы.** Chromium сбрасывает счётчики покрытия документа, как только начинается переход с него; задержать запрос перехода не помогает: пока переход ждёт, страница не отвечает ни на одну команду DevTools. Поэтому фикстура `page` останавливает и снова запускает `page.coverage` прямо перед каждым переходом, который делает тест (goto, reload, назад, вперёд), и складывает части. Переходы, которые страница начинает сама, вовремя поймать нельзя, поэтому числа остаются нижней границей.
+- **Части требования вместо пометки «частично».** Требование, где названо несколько случаев (FR-17.5: владелец и редактор), перечисляет свои части в `scripts/traceability.mjs`, а тест называет свою часть в теге. Ручная пометка устарела бы; часть без теста валит проверку.
+- **Firefox и WebKit — дополнительный прогон, не основной.** Обычный прогон остаётся в одном браузере с одной установкой; `CROSS_BROWSER=1` прогоняет набор UI в двух других, в CI — отдельным заданием. NFR-7 по-прежнему называет поддерживаемым браузером Chromium. Тесты кэша страниц по замыслу только для Chromium и там пропускаются; тест диалога удаления теперь открывает диалог с клавиатуры, потому что Safari не ставит фокус на кнопку при щелчке мышью.
+- **`autocomplete="off"` у форм с вводимым текстом.** Firefox заполняет поля заново после перезагрузки, в том числе когда перезагрузка вызвана входом другого пользователя; это нарушало UI-13. Формы входа и регистрации сохраняют автозаполнение для менеджеров паролей.
+- **Хранение проверяется на отдельном сервере.** FR-10.2 проверяется так: сервер запускается с файлом базы, останавливается и запускается снова; база в памяти по умолчанию проверяется так же. Файл из папки загрузок прошлого запуска по умолчанию отвечает 404, а не ошибкой сервера.
 
 # Решения по покрытию — 26.12.2026
 

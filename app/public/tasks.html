@@ -24,7 +24,8 @@
       <section class="card">
         <h2>New task</h2>
         <p class="alert" role="alert" id="error" hidden></p>
-        <form id="task-form" novalidate>
+        <!-- UI-13: autocomplete="off" on forms with typed text, or Firefox refills them on reload, also after another user has signed in. -->
+        <form autocomplete="off" id="task-form" novalidate>
           <div class="field">
             <label for="title">Title</label>
             <input id="title" name="title" aria-describedby="title-counter" />

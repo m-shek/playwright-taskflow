@@ -92,7 +92,9 @@ test('delete dialog cancels on Escape and returns keyboard focus', async ({ page
   await signIn(page, api.authToken!);
   await page.goto('/tasks.html');
   const remove = page.getByRole('button', { name: `Delete "${task.title}"` });
-  await remove.click();
+  // Opened from the keyboard, as a keyboard user would: Safari does not focus a button on a mouse click.
+  await remove.focus();
+  await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Delete task?' });
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');

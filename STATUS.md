@@ -2,7 +2,19 @@
 
 # TaskFlow — status and next steps
 
-Updated: **2026-12-26**. The December review fixes (PR #12) and coverage/checklists (PR #13) are merged into `main`. The due-date consistency pilot builds on both.
+Updated: **2026-12-26**. PR #12, #13 and #14 are merged into `main`; `feat/quality-improvements` builds on them and is not merged yet.
+
+## Quality improvements (feat/quality-improvements)
+
+| Area | Change |
+| --- | --- |
+| Page coverage | Recorded across the navigations a test makes (goto, reload, back, forward): Chromium drops a page's counters when it navigates, so before only the last page of a test was counted. Thresholds raised to 84% lines and 73% branches |
+| New tests | 18: 13 UI edge cases found by the coverage report, the due date by role (editor and viewer, FR-17.5), 3 storage tests across a restart (FR-10.2). Each was checked against a deliberately broken app |
+| Traceability | A requirement can be split into named parts (`@FR-17.5:editor`); the check fails while a part has no test. 96 of 101 requirements automated, 5 checked another way |
+| Browsers | `npm run test:cross-browser` and a CI job run the UI suite in Firefox and WebKit. It found a real defect in Firefox: after another user signed in, the page reload put the previous user's typed comment back into the field (UI-13). Fixed with `autocomplete="off"` on the forms with typed text |
+| Process | `npm run docs:links` checks every relative link and anchor in the Markdown files, also in CI; the PR template has a rule for stacked pull requests |
+
+Author self-check on Windows: typecheck passed; regular suite with coverage **564 passed** (server 90% lines / 85% branches, pages 86% / 75%); hunt 47 of 47 caught; Firefox and WebKit 233 passed, 4 skipped; MCP 26 and report 10 tests passed; links and traceability checks passed.
 
 ## Due-date consistency pilot (PR #14, merged)
 
@@ -58,7 +70,7 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 ## Next priorities
 
 1. Keep the regular suite, traceability and coverage checks green as new tests are added; PR #12 and PR #13 are already merged.
-2. Raise the coverage thresholds as tests grow; the weakest spots are the task page branches and `app/files.js`.
+2. Raise the coverage thresholds as tests grow. What remains uncovered on the server is mostly planted-defect branches; on the pages, code that runs just before a page leaves on its own, which Chromium does not let a test measure.
 3. Decide on the open items in [docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12), especially the draft typed in the first moment.
 4. Assess the planned SEC-18 and FN-11: implement with deterministic detectors, or document why they are deferred.
 5. Specify kanban F-01 as the next feature; implementation begins after the requirements are agreed.
@@ -70,7 +82,19 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 # TaskFlow — состояние и следующие шаги
 
-Обновлено: **26.12.2026**. Исправления декабрьского ревью (PR #12) и покрытие с чек-листами (PR #13) слиты в `main`. Пилот согласованности срока опирается на оба изменения.
+Обновлено: **26.12.2026**. PR #12, #13 и #14 слиты в `main`; ветка `feat/quality-improvements` построена поверх них и ещё не слита.
+
+## Улучшения качества (feat/quality-improvements)
+
+| Область | Изменение |
+| --- | --- |
+| Покрытие страниц | Собирается через все переходы, которые делает тест (goto, reload, назад, вперёд): Chromium сбрасывает счётчики страницы при переходе, поэтому раньше учитывалась только последняя страница теста. Пороги подняты до 84% строк и 73% ветвлений |
+| Новые тесты | 18: 13 граничных случаев UI по отчёту покрытия, срок по ролям (редактор и читатель, FR-17.5), 3 теста хранения после перезапуска (FR-10.2). Каждый проверен на намеренно сломанном приложении |
+| Трассировка | Требование можно разделить на названные части (`@FR-17.5:editor`); проверка падает, пока у части нет теста. Автотестами проверяются 96 из 101 требования, 5 — иначе |
+| Браузеры | `npm run test:cross-browser` и задание CI прогоняют набор UI в Firefox и WebKit. Нашёлся реальный дефект в Firefox: после входа другого пользователя перезагрузка возвращала в поле комментарий, набранный предыдущим (UI-13). Исправлено через `autocomplete="off"` у форм с вводимым текстом |
+| Процесс | `npm run docs:links` проверяет все относительные ссылки и якоря в файлах Markdown, в том числе в CI; в шаблоне PR есть правило для PR поверх другой ветки |
+
+Самопроверка автором на Windows: typecheck пройден; обычный набор с покрытием — **564 прошли** (сервер 90% строк / 85% ветвлений, страницы 86% / 75%); охота — пойманы 47 из 47; Firefox и WebKit — 233 прошли, 4 пропущены; тесты MCP (26) и витрины (10) прошли; проверки ссылок и трассировки пройдены.
 
 ## Пилот согласованности срока (PR #14, слит)
 
@@ -126,7 +150,7 @@ Codex проверил приложение, MCP-сервер и CI; Claude пр
 ## Следующие приоритеты
 
 1. Сохранять зелёными обычный набор, трассировку и проверки покрытия при добавлении тестов; PR #12 и PR #13 уже слиты.
-2. Поднимать пороги покрытия по мере роста тестов; слабее всего покрыты ветвления страницы задачи и `app/files.js`.
+2. Поднимать пороги покрытия по мере роста тестов. На сервере непокрытыми остаются в основном ветки встроенных дефектов, на страницах — код, который выполняется прямо перед уходом со страницы; такой код Chromium измерить не даёт.
 3. Решить по открытым пунктам в [docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026), прежде всего по черновику, набранному в первый момент.
 4. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса.
 5. Описать канбан F-01 как следующую функцию; реализация — после согласования требований.

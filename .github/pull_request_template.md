@@ -9,6 +9,7 @@ Describe the problem and resulting behaviour. Link requirements/findings; record
 - [ ] PR-05 Reverse check: new regression test fails without the fix, passes with it; record evidence. / Новый регрессионный тест падает без исправления и проходит с ним.
 - [ ] PR-06 Use roles/labels or test IDs; no CSS selector where a test ID fits. / Локаторы по роли, подписи или test ID; без заменяющего их CSS.
 - [ ] PR-07 Requirements and traceability updated, including checklist test titles. / Требования, трассировка и названия тестов в чеклистах обновлены.
-- [ ] PR-08 Documentation changes mirrored in EN + RU halves. / Правки документации повторены в обеих языковых частях.
+- [ ] PR-08 Documentation changes mirrored in EN + RU halves; `npm run docs:links` passes. / Правки документации повторены в обеих языковых частях; ссылки проверены.
 - [ ] PR-09 DECISIONS.md and STATUS.md updated when relevant. / При необходимости обновлены решения и статус.
 - [ ] PR-10 No secrets, tokens, outbox links or private test data in diff/evidence. / В правках и доказательствах нет секретов и личных данных.
+- [ ] PR-11 Stacked PR (based on another branch): before the base PR is merged, retarget this PR to `main`; deleting the base branch first closes it. / PR поверх другой ветки: до слияния базового PR переключить этот PR на `main` — удаление базовой ветки закрывает его.

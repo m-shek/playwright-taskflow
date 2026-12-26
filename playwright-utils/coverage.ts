@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import type { Page } from '@playwright/test';
 import type { CoverageReportOptions } from 'monocart-coverage-reports';
 
 /**
@@ -7,11 +8,13 @@ import type { CoverageReportOptions } from 'monocart-coverage-reports';
  * - Server: the app runs with NODE_V8_COVERAGE and a loopback inspector; global teardown asks it
  *   through the inspector to write its counters (v8.takeCoverage), so no app code changes and no
  *   reliance on a graceful exit, which Windows does not give a killed process.
- * - Pages: the `page` fixture records JavaScript coverage in Chromium (scripts files and inline
- *   scripts of the HTML pages) and adds it to a shared cache that teardown turns into a report.
+ * - Pages: the `page` fixture records JavaScript coverage in Chromium (script files and inline
+ *   scripts of the HTML pages), across the navigations the test makes (recordPageCoverage), and
+ *   adds it to a shared cache that teardown turns into a report.
  *
- * Tests that start their own server process or open pages through `browser.newContext()` are not
- * measured: the numbers are a lower bound.
+ * Not measured, so the numbers are a lower bound: tests that start their own server process or open
+ * pages through `browser.newContext()`, and code a page runs just before it leaves on its own
+ * (a link, a redirect, logout), because Chromium drops a document's counters when it navigates.
  */
 export const COVERAGE = process.env.COVERAGE === '1';
 
@@ -30,7 +33,7 @@ export const SERVER_RAW_DIR = `${ROOT}coverage/.v8-server`;
  */
 export const THRESHOLDS = {
   server: { lines: 88, branches: 83 },
-  pages: { lines: 81, branches: 66 },
+  pages: { lines: 84, branches: 73 },
 } as const;
 
 type Area = keyof typeof THRESHOLDS;
@@ -58,6 +61,43 @@ export function coverageOptions(area: Area): CoverageReportOptions {
           },
           sourcePath: (filePath) => filePath.replace(/^(?:app\/public\/)?.*?[:-]\d+\//, 'app/public/'),
         }),
+  };
+}
+
+type ScriptCoverage = Awaited<ReturnType<Page['coverage']['stopJSCoverage']>>[number];
+
+/**
+ * Records the JavaScript a page runs, across the navigations a test makes.
+ *
+ * Chromium drops a document's counters as soon as a navigation away from it starts, so
+ * `page.coverage` alone keeps only the page the test ends on. Here the recording is also stopped
+ * and restarted just before each navigation the test itself starts (goto, reload, back, forward),
+ * while the current page is still alive, and the report adds the parts up. Navigations the page
+ * starts on its own (a link, a redirect, logout) cannot be caught in time: the code that runs on
+ * a page just before it leaves is under-counted, so the numbers stay a lower bound.
+ */
+export async function recordPageCoverage(page: Page) {
+  const parts: ScriptCoverage[] = [];
+  const start = () => page.coverage.startJSCoverage({ resetOnNavigation: false });
+  const take = async () => {
+    parts.push(...(await page.coverage.stopJSCoverage()));
+    await start();
+  };
+  for (const method of ['goto', 'reload', 'goBack', 'goForward'] as const) {
+    const original = page[method].bind(page) as (...args: unknown[]) => Promise<unknown>;
+    // Typed loosely on purpose: the wrapper only runs code before the original call.
+    (page as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+      await take().catch(() => {});
+      return original(...args);
+    };
+  }
+  await start();
+  return {
+    /** Ends the recording and returns every part of it; a closed page keeps the parts taken before. */
+    async stop(): Promise<ScriptCoverage[]> {
+      parts.push(...(await page.coverage.stopJSCoverage().catch(() => [])));
+      return parts;
+    },
   };
 }
 

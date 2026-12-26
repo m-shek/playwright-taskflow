@@ -1,12 +1,55 @@
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect } from '../../playwright-utils/fixtures';
+import { ApiClient } from '../../playwright-utils/api-client';
 import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 
 // Stage 5 in the browser: due dates, the overdue badge, the summary and edit conflicts.
 test.use({ storageState: { cookies: [], origins: [] } });
 
+test.describe('Due date by role (FR-17.5)', () => {
+  /** A task with a past due date, shared with a new user in the given role; that user is signed in. */
+  async function sharedLateTask(role: 'editor' | 'viewer', owner: ApiClient, request: APIRequestContext, page: Page, signIn: (page: Page, token: string) => Promise<void>) {
+    const task = await owner.task({ title: uniqueTitle(`Late for ${role}`), due: '2000-01-01' });
+    const user = buildUser();
+    const userApi = new ApiClient(request);
+    await userApi.signUp(user);
+    expect((await owner.share(task.id, user.username, role)).status()).toBe(201);
+    await signIn(page, userApi.authToken!);
+    await page.goto(`/task.html?id=${task.id}`);
+    await expect(page.getByTestId('task-due')).toContainText('Overdue');
+    return task;
+  }
+
+  test('an editor changes the due date: the owner reads the new date and the mark follows at once', {
+    tag: '@FR-17.5:editor',
+  }, async ({ page, request, freshUser: { api: owner }, signIn }) => {
+    const task = await sharedLateTask('editor', owner, request, page, signIn);
+
+    await page.getByLabel('Due date', { exact: true }).fill('2099-12-31');
+    await page.getByRole('button', { name: 'Save date', exact: true }).click();
+
+    const due = page.getByTestId('task-due');
+    await expect(due).toHaveText('Due 2099-12-31');
+    await expect(due).not.toContainText('Overdue');
+    expect((await (await owner.getTask(task.id)).json()).task.due).toBe('2099-12-31');
+  });
+
+  test('a viewer sees the due date but gets no form to change it', { tag: '@FR-17.5' }, async ({
+    page,
+    request,
+    freshUser: { api: owner },
+    signIn,
+  }) => {
+    await sharedLateTask('viewer', owner, request, page, signIn);
+
+    await expect(page.getByTestId('task-due')).toContainText('Due 2000-01-01');
+    await expect(page.getByRole('button', { name: 'Save date', exact: true })).toBeHidden();
+    await expect(page.getByLabel('Due date', { exact: true })).toBeHidden();
+  });
+});
+
 test('due date changes and clearing survive API reads and page reloads', {
-  tag: ['@FR-17.1', '@FR-17.5'],
+  tag: ['@FR-17.1', '@FR-17.5:owner'],
 }, async ({ page, freshUser: { api }, signIn }) => {
   const task = await api.task({
     title: uniqueTitle('Persisted due date'),

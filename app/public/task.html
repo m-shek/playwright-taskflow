@@ -20,7 +20,8 @@
         <p class="hint" id="task-meta"></p>
         <p class="hint" id="task-due" data-testid="task-due"></p>
         <p class="alert" role="alert" id="due-error" hidden></p>
-        <form id="due-form" novalidate hidden>
+        <!-- UI-13: autocomplete="off" on forms with typed text, or Firefox refills them on reload, also after another user has signed in. -->
+        <form autocomplete="off" id="due-form" novalidate hidden>
           <div class="field">
             <label for="due-input">Due date</label>
             <input id="due-input" name="due" type="date" />
@@ -57,7 +58,7 @@
         <p class="hint" id="comments-empty">No comments yet</p>
         <ul class="task-list" aria-label="Comments" id="comment-list"></ul>
         <p class="alert" role="alert" id="comment-error" hidden></p>
-        <form id="comment-form" novalidate>
+        <form autocomplete="off" id="comment-form" novalidate>
           <div class="field">
             <label for="comment-body">Comment</label>
             <textarea id="comment-body" name="body" aria-describedby="comment-counter"></textarea>
@@ -72,7 +73,7 @@
     <dialog id="share-dialog" aria-labelledby="share-dialog-title">
       <h2 id="share-dialog-title">Share this task</h2>
       <p class="alert" role="alert" id="share-error" hidden></p>
-      <form id="share-form" novalidate>
+      <form autocomplete="off" id="share-form" novalidate>
         <div class="field">
           <label for="share-username">Username</label>
           <input id="share-username" name="username" autocomplete="off" />

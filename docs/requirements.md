@@ -159,7 +159,7 @@ All responses are JSON. An error looks like `{ "error": { "message": "...", "fie
 | NFR-4 | The server does not disclose stack traces or internal details in responses. | API test, code review |
 | NFR-5 | The app starts with one command without external dependencies (only Node.js 20+). | CI |
 | NFR-6 | An API response on a local machine takes less than 200 ms. | Not measured automatically |
-| NFR-7 | Supported browser: current Chromium. Other browsers are not tested. | CI |
+| NFR-7 | Supported browser: current Chromium. The UI suite also runs in Firefox and WebKit as an extra check; defect detectors run in Chromium only. | CI |
 
 ## 7. Testing requirements
 
@@ -372,7 +372,7 @@ TaskFlow — личный трекер задач для специалиста,
 | NFR-4 | Сервер не раскрывает стек ошибок и внутренние детали в ответах. | API-тест, ревью кода |
 | NFR-5 | Приложение запускается одной командой без внешних зависимостей (только Node.js 20+). | CI |
 | NFR-6 | Ответ API на локальной машине — быстрее 200 мс. | Не измеряется автоматически |
-| NFR-7 | Поддерживаемый браузер — актуальный Chromium. Остальные браузеры не проверяются. | CI |
+| NFR-7 | Поддерживаемый браузер — актуальный Chromium. Набор UI дополнительно проходит в Firefox и WebKit; детекторы дефектов идут только в Chromium. | CI |
 
 ## 7. Требования к тестированию
 

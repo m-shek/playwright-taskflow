@@ -18,8 +18,10 @@
     "test:mcp": "node --test mcp/server.test.mjs",
     "test:mcp:e2e": "node --test mcp/hunt.integration.test.mjs",
     "test:coverage": "node scripts/coverage.mjs",
+    "test:cross-browser": "node scripts/cross-browser.mjs",
     "traceability": "node scripts/traceability.mjs",
     "traceability:check": "node scripts/traceability.mjs --check",
+    "docs:links": "node scripts/check-links.mjs",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit"
   },

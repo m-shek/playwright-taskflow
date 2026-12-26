@@ -27,6 +27,19 @@ const regularProjects = [
 // Detectors run in both modes: in secure mode they pass, with BUGS they must fail.
 const bugsProject = { name: 'bugs', testDir: './tests/bugs', use: { ...devices['Desktop Chrome'] } };
 
+// CROSS_BROWSER=1: the UI suite in Firefox and WebKit instead of the regular run (npm run test:cross-browser).
+// Separate, so the everyday run stays one browser and one install.
+const CROSS_BROWSER = process.env.CROSS_BROWSER === '1';
+const crossBrowserProjects = [
+  { name: 'firefox', device: 'Desktop Firefox' },
+  { name: 'webkit', device: 'Desktop Safari' },
+].map(({ name, device }) => ({
+  name,
+  testDir: './tests/ui',
+  use: { ...devices[device], storageState: 'playwright/.auth/user.json' },
+  dependencies: ['setup'],
+}));
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -41,7 +54,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: HUNT_MODE ? [bugsProject] : [...regularProjects, bugsProject],
+  projects: HUNT_MODE
+    ? [bugsProject]
+    : CROSS_BROWSER
+      ? // Sign-in through Firefox there: that run installs no Chromium. The saved state works in any browser.
+        [{ ...regularProjects[0], use: { ...devices['Desktop Firefox'] } }, ...crossBrowserProjects]
+      : [...regularProjects, bugsProject],
   // Writes coverage/server and coverage/pages after the run; see playwright-utils/coverage.ts.
   globalSetup: COVERAGE ? './playwright-utils/coverage-setup.ts' : undefined,
   // Starts the app under test and the local image stand, unless BASE_URL points at a running instance.
