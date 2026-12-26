@@ -2,6 +2,8 @@
 
 # Coverage decisions — 2026-12-26
 
+- **Due-date consistency pilot.** A fresh-account UI test now sets and clears a task's due date, verifies each result through an independent GET, then checks reload and the task list. Existing API tests and FN-20 did not cover this combined flow. Two temporary save-handler mutations (fake saving and fake clearing) both failed at the API assertions; the app source was restored. Details: [pilot evidence](docs/due-date-consistency-pilot.md). This is an author self-check, not an independent review or discovery of production defects.
+
 - **Requirement coverage is generated, not written by hand.** `scripts/traceability.mjs` links tests to requirements by Playwright tags, by IDs in titles and through the defect catalogue (a detector checks the requirement its defect breaks). A hand-kept table goes stale on the first new test; a generated one is checked in CI.
 - **Six requirements are not automated, and say why**: FR-10.1, FR-10.2, NFR-1, NFR-5, NFR-6, NFR-7 (code review or CI). An empty cell would hide the difference between "forgotten" and "checked another way".
 - **Code coverage through the inspector, not through app code.** The server runs with `NODE_V8_COVERAGE` and a loopback inspector only when `COVERAGE=1`; teardown asks it for the counters. Windows kills the web server without a graceful exit, so waiting for exit would lose the data, and a coverage endpoint in the app would be a new attack surface.

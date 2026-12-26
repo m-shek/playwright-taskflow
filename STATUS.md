@@ -4,6 +4,12 @@
 
 Updated: **2026-12-26**. Branches: `fix/review-2026-12` (PR #12) and, on top of it, `feat/coverage-checklists`. Neither is merged yet.
 
+## Due-date consistency pilot (test/due-date-consistency-pilot)
+
+Local follow-up based on `feat/coverage-checklists`; not published yet. One new UI/API/reload test covers setting and clearing the due date with a fresh account. Both temporary fake-save/fake-clear mutations were caught by independent API reads; app source restored. [Scope and evidence](docs/due-date-consistency-pilot.md).
+
+Author self-check: typecheck passed; full regular suite **546 passed**, two workers, no retries (1.1 minutes); traceability check passed for 101 requirements and 546 tests. Coverage mode and hunt were not rerun for this test-only pilot.
+
 ## Coverage and checklists (feat/coverage-checklists)
 
 | Area | Change |
@@ -65,6 +71,12 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 # TaskFlow — состояние и следующие шаги
 
 Обновлено: **26.12.2026**. Ветки: `fix/review-2026-12` (PR #12) и поверх неё `feat/coverage-checklists`. Обе ещё не слиты.
+
+## Пилот согласованности срока (test/due-date-consistency-pilot)
+
+Локальное продолжение `feat/coverage-checklists`; публикации пока нет. Один новый UI/API/reload-тест проверяет изменение и очистку срока на отдельном аккаунте. Обе временные мутации — имитация записи и имитация очистки — пойманы независимым чтением API; исходник приложения восстановлен. [Границы и доказательства](docs/due-date-consistency-pilot.md).
+
+Самопроверка автором: typecheck пройден; полный обычный набор — **546 прошли**, два worker, без повторов (1,1 минуты); трассировка — 101 требование и 546 тестов. Режимы покрытия кода и hunt в этом пилоте не перезапускались.
 
 ## Покрытие и чек-листы (feat/coverage-checklists)
 
