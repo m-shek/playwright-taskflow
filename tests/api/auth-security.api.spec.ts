@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from '../../playwright-utils/fixtures';
-import { decodeJwt, forgeJwt } from '../../playwright-utils/api-client';
+import { decodeJwt, forgeJwt, tokenFromLink } from '../../playwright-utils/api-client';
 import { buildUser, uniqueId } from '../../playwright-utils/test-data';
 
 // Stage 3 of requirements-v2: sessions as JWT, login throttling, password change and reset.
@@ -198,6 +198,21 @@ test.describe('Password reset (FR-19)', () => {
       expect((await response.json()).error.field).toBe('token');
     });
   }
+
+  test('[FR-19.4] an account gets at most 3 live links; more requests answer 202 but send nothing', async ({ freshUser: { user, api } }) => {
+    for (let n = 0; n < 5; n++) expect((await api.requestReset(user.email)).status()).toBe(202);
+
+    expect(await api.outbox(user.email)).toHaveLength(3);
+  });
+
+  test('[FR-19.4] using a link frees the slots, so the owner can ask for a new one', async ({ freshUser: { user, api } }) => {
+    for (let n = 0; n < 3; n++) await api.requestReset(user.email);
+    const [newest] = await api.outbox(user.email);
+    expect((await api.confirmReset(tokenFromLink(newest.link), 'Reset-pass-123')).status()).toBe(204);
+
+    expect((await api.requestReset(user.email)).status()).toBe(202);
+    expect(await api.outbox(user.email)).toHaveLength(4);
+  });
 
   test('an invalid e-mail is a validation error, not a silent 202', async ({ anonApi }) => {
     expect((await anonApi.requestReset('not-an-email')).status()).toBe(422);

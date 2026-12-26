@@ -2,12 +2,14 @@
 // The hunt and the app are replaced by fakes, so these run in about a second.
 //   npm run test:mcp
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { createServer, DEFECT_IDS, ROOT, summariseHunt } from './server.mjs';
+import { createServer, DEFECT_IDS, killTree, ROOT, summariseHunt } from './server.mjs';
 
 const report = (rows, extra = {}) => ({
   exitCode: 0,
@@ -202,11 +204,117 @@ describe('prompts', () => {
 });
 
 describe('stdio entry point', () => {
-  test('node mcp/server.mjs answers over stdio', async () => {
+  test('node mcp/server.mjs answers over stdio', async (t) => {
     const client = new Client({ name: 'stdio-test', version: '1.0.0' });
+    t.after(() => client.close());
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(ROOT, 'mcp', 'server.mjs')], cwd: ROOT }));
     const { tools } = await client.listTools();
     assert.equal(tools.length, 3);
-    await client.close();
+  });
+
+  test('closing stdin stops the server and the app that start_app launched', async (t) => {
+    // Driven by hand rather than through StdioClientTransport: its close() sends SIGTERM after
+    // 2 s, which would hide a server that ignores the closed stdin. Here nobody sends a signal.
+    const server = spawn(process.execPath, [join(ROOT, 'mcp', 'server.mjs')], { cwd: ROOT, stdio: ['pipe', 'pipe', 'ignore'] });
+    let appPid;
+    t.after(() => {
+      if (!hasExited(server)) server.kill();
+      if (appPid && isAlive(appPid)) process.kill(appPid);
+    });
+    const request = jsonRpc(server);
+    await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'stdin-test', version: '1.0.0' } });
+    server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+    const started = await request('tools/call', { name: 'start_app', arguments: { defects: [] } });
+    assert.ok(!started.isError && started.structuredContent, `start_app failed: ${JSON.stringify(started.content)}`);
+    appPid = started.structuredContent.pid;
+    assert.ok(isAlive(appPid), 'the app is running');
+
+    server.stdin.end();
+
+    assert.equal(await exitCodeWithin(server, 10_000), 0, 'the server exits on its own, with code 0');
+    assert.ok(await gone(appPid, 5_000), `the app (pid ${appPid}) must stop with the MCP session`);
+  });
+});
+
+const hasExited = (child) => child.exitCode !== null || child.signalCode !== null;
+
+/** Minimal JSON-RPC over a child's stdio: request(method, params) resolves to the result. */
+function jsonRpc(child) {
+  const pending = new Map();
+  let nextId = 1;
+  let buffer = '';
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk;
+    for (let end; (end = buffer.indexOf('\n')) >= 0; ) {
+      const line = buffer.slice(0, end).trim();
+      buffer = buffer.slice(end + 1);
+      if (!line) continue;
+      const message = JSON.parse(line);
+      const settle = pending.get(message.id);
+      if (!settle) continue;
+      pending.delete(message.id);
+      settle(message);
+    }
+  });
+  return (method, params) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      const timer = setTimeout(() => reject(new Error(`${method}: no answer in 20 s`)), 20_000);
+      pending.set(id, (message) => {
+        clearTimeout(timer);
+        if (message.error) reject(new Error(`${method}: ${message.error.message}`));
+        else resolve(message.result);
+      });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    });
+}
+
+/** The child's exit code, or 'still running' if it has not exited within `ms`. */
+function exitCodeWithin(child, ms) {
+  if (hasExited(child)) return Promise.resolve(child.exitCode);
+  return Promise.race([
+    once(child, 'exit').then(([code]) => code),
+    new Promise((resolve) => setTimeout(() => resolve('still running'), ms).unref()),
+  ]);
+}
+
+const isAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+async function gone(pid, timeoutMs = 10_000) {
+  for (const end = Date.now() + timeoutMs; Date.now() < end; await new Promise((wait) => setTimeout(wait, 100))) {
+    if (!isAlive(pid)) return true;
+  }
+  return false;
+}
+
+describe('killTree', () => {
+  test('stops the child and the process it started', async (t) => {
+    // Both processes run until killed, so only killTree can end them within the deadlines below.
+    // On Windows Node puts plain children in a kill-on-close job, so they die with their parent
+    // anyway; a detached grandchild escapes it, as processes started through a shell can.
+    const script = `
+      const { spawn } = require('node:child_process');
+      const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: process.platform === 'win32' });
+      console.log(grandchild.pid);
+      setInterval(() => {}, 1000);`;
+    const child = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'inherit'], detached: process.platform !== 'win32' });
+    let grandchild;
+    t.after(() => {
+      if (!hasExited(child)) child.kill('SIGKILL');
+      if (grandchild && isAlive(grandchild)) process.kill(grandchild, 'SIGKILL');
+    });
+    const [line] = await once(child.stdout, 'data');
+    grandchild = Number(String(line).trim());
+    assert.ok(isAlive(grandchild), 'the grandchild is running');
+
+    assert.equal(await killTree(child, { waitMs: 5_000 }), true, 'the child exits');
+
+    assert.ok(await gone(grandchild, 5_000), `the grandchild (pid ${grandchild}) must stop too`);
   });
 });

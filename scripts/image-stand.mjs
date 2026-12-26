@@ -95,7 +95,19 @@ createServer((req, res) => {
     waiting.delete(release[1]);
     return image(res, 'text/plain', Buffer.from('released'));
   }
-  const count =url.pathname.match(/^\/probes\/([\w-]+)$/);
+  // /endless-redirect/<id>: a 302 whose body never ends. When the app hangs up, the probe
+  // "<id>-closed" is counted, so a test can tell a closed connection from one being drained.
+  const endless = url.pathname.match(/^\/endless-redirect\/([\w-]+)$/);
+  if (endless) {
+    res.writeHead(302, { Location: '/avatar.png', 'Content-Type': 'text/plain' });
+    const timer = setInterval(() => res.write('x'.repeat(1024)), 50);
+    res.on('close', () => {
+      clearInterval(timer);
+      probes.set(`${endless[1]}-closed`, (probes.get(`${endless[1]}-closed`) ?? 0) + 1);
+    });
+    return;
+  }
+  const count = url.pathname.match(/^\/probes\/([\w-]+)$/);
   if (count) return image(res, 'application/json', Buffer.from(JSON.stringify({ hits: probes.get(count[1]) ?? 0 })));
   const route = routes[url.pathname];
   if (route) return route(res);

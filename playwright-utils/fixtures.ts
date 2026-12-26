@@ -44,7 +44,10 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   enabledBugs: [
     async ({ playwright }, use, workerInfo) => {
       const context = await playwright.request.newContext({ baseURL: workerInfo.project.use.baseURL });
-      const health = await (await context.get('/api/health')).json();
+      const response = await context.get('/api/health');
+      // Without this, a server that is down or misconfigured surfaces later as a JSON parse error.
+      expect(response.ok(), `GET /api/health answered ${response.status()}: is the app running?`).toBe(true);
+      const health = await response.json();
       await context.dispose();
       await use(health.bugs ?? []);
     },

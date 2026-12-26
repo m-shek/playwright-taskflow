@@ -1,5 +1,20 @@
 **English** · [Русский](#ru)
 
+# Review decisions — 2026-12-26
+
+Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the tests, utilities and documents, checked every Codex finding against the code and made the changes.
+
+- **Time zone (owner's decision).** `/api/stats` takes the profile zone first, then the browser's `timeZone` parameter, then UTC, as FR-17.2 says. The task list already did so; the server now agrees with it.
+- **IPv6 transition ranges are refused outright** (`::/96`, 6to4 `2002::/16`, Teredo `2001::/32`, local NAT64 `64:ff9b:1::/48`), instead of decoding the IPv4 address inside. An avatar host has no reason to use them.
+- **One five-second budget per avatar fetch**, DNS included. A refused answer (redirect, non-200) is cut off instead of drained, because its body has no size limit.
+- **At most three live reset links per account (FR-19.4).** Over the cap the answer is still 202 and no e-mail is sent, so the cap reveals nothing about accounts. Used and expired rows are deleted, except under SEC-10c, whose detector needs old links to stay.
+- **Names refuse C0/C1 controls and bidi embeddings, overrides and isolates**; LRM/RLM and ordinary right-to-left text stay allowed. Task titles and comments are not restricted: there they are content, not identity.
+- **`Cache-Control: private, no-store`** on attachment downloads and the CSV export. **If-Match** compares the tag exactly: `"01"` is 400.
+- **The task page is bound to the session it was opened with**, as the task list already was: requests carry that token, a token change reloads the page, and a form submitted after a change is not sent.
+- **MCP processes.** Hunts and the manual app are stopped as a tree (`taskkill /T`; on POSIX the process group, SIGTERM then SIGKILL), and every wait is bounded, so a process that will not stop cannot hang a timeout or a shutdown. A closed stdin shuts the server down. Measured on Windows: Node already puts non-detached children in a kill-on-close job, so the orphan risk there is smaller than reported; the gain is on Linux and macOS and for clients that just close stdin. On POSIX, servers and browsers Playwright starts in their own groups rely on Playwright's SIGTERM handling. Codex's review of the first version found unbounded waits and a test that passed after 60 s without killing anything; both were fixed, and the tests now fail on the unfixed code.
+- **CI actions are pinned to commit SHAs** with the version in a comment; Dependabot keeps updating them.
+- **Not changed:** an intermittent FN-12 failure under load was the detector typing before the page had attached its draft handlers; the detector now waits for the page to be ready. A user who leaves within that first moment still loses the draft — recorded in the backlog, not fixed here.
+
 # Maintenance decisions — 2026-12-14
 
 - Integrate the two prepared bilingual documentation branches into one local maintenance branch. The existing public PR and remote branches stay unchanged until publication is approved.
@@ -14,7 +29,22 @@
 ---
 
 <a id="ru"></a>
-[English](#maintenance-decisions--2026-12-14) · **Русский**
+[English](#review-decisions--2026-12-26) · **Русский**
+
+# Решения по ревью — 26.12.2026
+
+Codex проверил приложение, MCP-сервер и CI (только чтение); Claude проверил тесты, утилиты и документы, сверил каждую находку Codex с кодом и внёс правки.
+
+- **Часовой пояс (решение владельца).** `/api/stats` берёт сначала пояс из профиля, затем параметр браузера `timeZone`, затем UTC, как сказано в FR-17.2. Список задач уже работал так; теперь сервер с ним согласован.
+- **Переходные диапазоны IPv6 отклоняются целиком** (`::/96`, 6to4 `2002::/16`, Teredo `2001::/32`, локальный NAT64 `64:ff9b:1::/48`), без разбора вложенного IPv4. Хостингу аватаров они не нужны.
+- **Один бюджет в пять секунд на скачивание аватара**, включая DNS. Отклонённый ответ (редирект, не 200) обрывается, а не дочитывается: у его тела нет ограничения размера.
+- **Не больше трёх действующих ссылок сброса на аккаунт (FR-19.4).** Сверх лимита ответ всё равно 202 и письмо не отправляется, поэтому лимит ничего не говорит о существовании аккаунта. Использованные и просроченные записи удаляются, кроме режима SEC-10c: его детектору нужны старые ссылки.
+- **Имена не принимают управляющие символы C0/C1 и символы встраивания, переопределения и изоляции направления**; LRM/RLM и обычный текст справа налево разрешены. Заголовки задач и комментарии не ограничиваются: там это содержание, а не личность.
+- **`Cache-Control: private, no-store`** при скачивании вложений и экспорте CSV. **If-Match** сравнивает тег точно: `"01"` — 400.
+- **Страница задачи привязана к сессии, с которой открыта**, как уже был список задач: запросы идут с этим токеном, смена токена перезагружает страницу, форма после смены не отправляется.
+- **Процессы MCP.** Охота и приложение для ручной проверки останавливаются вместе с деревом процессов (`taskkill /T`; в POSIX — группа процессов, SIGTERM, затем SIGKILL), и каждое ожидание ограничено по времени, поэтому процесс, который не останавливается, не может подвесить таймаут или завершение. Закрытый stdin завершает сервер. Проверено в Windows: Node уже помещает дочерние процессы без `detached` в job-объект с завершением при закрытии, поэтому риск «сирот» там меньше, чем в находке; польза — в Linux и macOS и для клиентов, которые просто закрывают stdin. В POSIX серверы и браузеры, которые Playwright запускает в своих группах, останавливает сам Playwright по SIGTERM. Ревью Codex первой версии нашло неограниченные ожидания и тест, который проходил через 60 с, ничего не убив; оба недочёта исправлены, тесты теперь падают на неисправленном коде.
+- **Actions в CI закреплены на SHA коммитов** с версией в комментарии; Dependabot продолжает их обновлять.
+- **Не исправлено:** плавающее падение FN-12 под нагрузкой было из-за того, что детектор вводил текст до того, как страница подключила обработчики черновика; теперь детектор ждёт готовности страницы. Пользователь, ушедший в этот первый момент, всё ещё теряет черновик — записано в бэклог, здесь не исправлено.
 
 # Решения по доработкам — 14.12.2026
 

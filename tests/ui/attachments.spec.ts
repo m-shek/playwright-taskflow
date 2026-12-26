@@ -10,7 +10,7 @@ test('the owner attaches a file, downloads it and deletes it', async ({ page, fr
   const task = await api.task({ title: uniqueTitle('With files') });
   await signIn(page, api.authToken!);
   await page.goto(`/task.html?id=${task.id}`);
-  const card = page.locator('#attachments-card');
+  const card = page.getByTestId('attachments-card');
   await expect(card.getByText('No attachments yet')).toBeVisible();
 
   await card.getByLabel('File').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Ship on Friday') });
@@ -34,7 +34,7 @@ test('a refused file type shows the server message and adds nothing', async ({ p
   const task = await api.task({ title: uniqueTitle('With files') });
   await signIn(page, api.authToken!);
   await page.goto(`/task.html?id=${task.id}`);
-  const card = page.locator('#attachments-card');
+  const card = page.getByTestId('attachments-card');
 
   await card.getByLabel('File').setInputFiles({ name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('<script>alert(1)</script>') });
   await card.getByRole('button', { name: 'Upload' }).click();
@@ -47,7 +47,7 @@ test('a file over 2 MB is stopped in the browser before it is sent', async ({ pa
   const task = await api.task({ title: uniqueTitle('With files') });
   await signIn(page, api.authToken!);
   await page.goto(`/task.html?id=${task.id}`);
-  const card = page.locator('#attachments-card');
+  const card = page.getByTestId('attachments-card');
   const uploads: string[] = [];
   page.on('request', (request) => request.method() === 'POST' && uploads.push(request.url()));
 
@@ -66,7 +66,7 @@ test('a name with markup is shown as text', async ({ page, freshUser: { api }, s
   await page.goto(`/task.html?id=${task.id}`);
 
   await expect(page.getByTestId('attachment')).toContainText(name);
-  await expect(page.locator('#attachment-list img')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Attachments' }).locator('img')).toHaveCount(0);
 });
 
 test('a viewer can download but sees no upload form and no delete buttons', async ({ page, freshUser: { api: owner }, request, signIn }) => {
@@ -78,7 +78,7 @@ test('a viewer can download but sees no upload form and no delete buttons', asyn
   await owner.attachment(task.id, 'plan.txt', 'the plan');
   await signIn(page, viewer.authToken!);
   await page.goto(`/task.html?id=${task.id}`);
-  const card = page.locator('#attachments-card');
+  const card = page.getByTestId('attachments-card');
 
   await expect(card.getByRole('button', { name: 'Download plan.txt' })).toBeVisible();
   await expect(card.getByLabel('File')).toBeHidden();

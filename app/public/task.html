@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Task · TaskFlow</title>
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/page-token.js"></script>
   </head>
   <body>
     <header>
@@ -36,7 +37,7 @@
         <button type="button" class="secondary" id="share-open" aria-haspopup="dialog" disabled data-enable-when-ready>Add people</button>
       </section>
 
-      <section class="card" id="attachments-card" hidden>
+      <section class="card" id="attachments-card" data-testid="attachments-card" hidden>
         <h2>Attachments</h2>
         <p class="hint" id="attachments-empty">No attachments yet</p>
         <ul class="task-list" aria-label="Attachments" id="attachment-list"></ul>
@@ -91,7 +92,7 @@
     </dialog>
 
     <script type="module">
-      import { api, session, showError, enabledBugs, markReady } from '/api.js';
+      import { api, session, showError, enabledBugs, markReady, TOKEN_KEY } from '/api.js';
       import { renderMarkup, renderMarkupUnsafe } from '/markup.js';
       import { countChars, checkLength, truncateChars } from '/text.js';
       import { isOverdue, todayIn } from '/dates.js';
@@ -99,7 +100,18 @@
 
       // R-06: remember where the visitor wanted to go; the login page returns here.
       const toLogin = () => location.replace(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
-      if (!session.token) toLogin();
+      // UI-13: the page belongs to the session it was opened with. Every request carries that token,
+      // so a comment typed as A is never sent as B after another tab signs in as B; once the stored
+      // token changes, the page reloads for the new account and the old typing is dropped.
+      const pageToken = window.taskflowPageToken ?? null;
+      if (!pageToken) toLogin();
+      const call = (method, path, body, headers = {}) => api(method, path, body, { ...headers, Authorization: `Bearer ${pageToken}` });
+      function userChanged() {
+        if (session.token === pageToken) return false;
+        location.reload();
+        return true;
+      }
+      addEventListener('storage', (event) => (event.key === TOKEN_KEY || event.key === null) && userChanged());
       const COMMENT_MAX = 1000;
 
       const bugs = await enabledBugs;
@@ -127,7 +139,7 @@
       }
 
       async function loadTask() {
-        const { task, access: level } = await api('GET', `/api/tasks/${encodeURIComponent(taskId)}`);
+        const { task, access: level } = await call('GET', `/api/tasks/${encodeURIComponent(taskId)}`);
         access = level;
         current = task;
         // UI-14: a long title is shortened in the tab by visible characters.
@@ -153,7 +165,7 @@
       }
 
       async function loadComments() {
-        const { comments } = await api('GET', `/api/tasks/${encodeURIComponent(taskId)}/comments`);
+        const { comments } = await call('GET', `/api/tasks/${encodeURIComponent(taskId)}/comments`);
         const items = comments.map((comment) => {
           const item = document.createElement('li');
           item.className = 'comment';
@@ -171,7 +183,8 @@
             remove.textContent = 'Delete';
             remove.setAttribute('aria-label', `Delete comment by ${comment.author.username}`);
             remove.addEventListener('click', async () => {
-              await api('DELETE', `/api/tasks/${encodeURIComponent(taskId)}/comments/${comment.id}`);
+              if (userChanged()) return;
+              await call('DELETE', `/api/tasks/${encodeURIComponent(taskId)}/comments/${comment.id}`);
               await loadComments();
             });
             meta.append(remove);
@@ -179,6 +192,7 @@
 
           const body = document.createElement('div');
           body.className = 'body';
+          body.setAttribute('data-testid', 'comment-text');
           render(body, comment.body);
 
           item.append(meta, body);
@@ -194,7 +208,7 @@
 
       // Downloads need the Authorization header, so a plain link cannot be used.
       async function downloadAttachment(attachment) {
-        const res = await fetch(`${attachmentsUrl()}/${attachment.id}`, { headers: { Authorization: `Bearer ${session.token}` } });
+        const res = await fetch(`${attachmentsUrl()}/${attachment.id}`, { headers: { Authorization: `Bearer ${pageToken}` } });
         if (!res.ok) throw new Error(res.status === 404 ? 'File not found' : `Download failed: ${res.status}`);
         const url = URL.createObjectURL(await res.blob());
         const link = document.createElement('a');
@@ -205,7 +219,7 @@
       }
 
       async function loadAttachments() {
-        const { attachments } = await api('GET', attachmentsUrl());
+        const { attachments } = await call('GET', attachmentsUrl());
         const error = document.getElementById('attachment-error');
         const items = attachments.map((attachment) => {
           const item = document.createElement('li');
@@ -227,7 +241,8 @@
             remove.textContent = 'Delete';
             remove.setAttribute('aria-label', `Delete attachment ${attachment.name}`);
             remove.addEventListener('click', async () => {
-              await api('DELETE', `${attachmentsUrl()}/${attachment.id}`);
+              if (userChanged()) return;
+              await call('DELETE', `${attachmentsUrl()}/${attachment.id}`);
               await loadAttachments();
             });
             item.append(remove);
@@ -240,6 +255,7 @@
 
       document.getElementById('attachment-form').addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (userChanged()) return;
         const error = document.getElementById('attachment-error');
         showError(error, '');
         const input = document.getElementById('attachment-file');
@@ -250,7 +266,7 @@
           const res = await fetch(attachmentsUrl(), {
             method: 'POST',
             headers: {
-              Authorization: `Bearer ${session.token}`,
+              Authorization: `Bearer ${pageToken}`,
               'Content-Type': file.type || 'application/octet-stream',
               'X-Filename': encodeURIComponent(file.name),
             },
@@ -266,7 +282,7 @@
 
       async function loadShares() {
         if (access !== 'owner') return;
-        const { shares } = await api('GET', `/api/tasks/${encodeURIComponent(taskId)}/shares`);
+        const { shares } = await call('GET', `/api/tasks/${encodeURIComponent(taskId)}/shares`);
         const items = shares.map((share) => {
           const item = document.createElement('li');
           item.setAttribute('data-testid', 'share-item');
@@ -279,7 +295,8 @@
           revoke.textContent = 'Revoke';
           revoke.setAttribute('aria-label', `Revoke access for ${share.username}`);
           revoke.addEventListener('click', async () => {
-            await api('DELETE', `/api/tasks/${encodeURIComponent(taskId)}/shares/${share.userId}`);
+              if (userChanged()) return;
+            await call('DELETE', `/api/tasks/${encodeURIComponent(taskId)}/shares/${share.userId}`);
             await loadShares();
           });
           item.append(label, revoke);
@@ -313,6 +330,7 @@
 
       document.getElementById('comment-form').addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (userChanged()) return;
         const error = document.getElementById('comment-error');
         showError(error, '');
         const field = document.getElementById('comment-body');
@@ -321,7 +339,7 @@
           return;
         }
         try {
-          await api('POST', `/api/tasks/${encodeURIComponent(taskId)}/comments`, { body: field.value });
+          await call('POST', `/api/tasks/${encodeURIComponent(taskId)}/comments`, { body: field.value });
           field.value = '';
           updateCommentCounter();
           await loadComments();
@@ -332,12 +350,13 @@
 
       document.getElementById('share-form').addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (userChanged()) return;
         const error = document.getElementById('share-error');
         showError(error, '');
         const form = event.target;
         const data = Object.fromEntries(new FormData(form));
         try {
-          await api('POST', `/api/tasks/${encodeURIComponent(taskId)}/shares`, data);
+          await call('POST', `/api/tasks/${encodeURIComponent(taskId)}/shares`, data);
           form.reset();
           shareDialog.close();
           await loadShares();
@@ -348,11 +367,12 @@
 
       document.getElementById('due-form').addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (userChanged()) return;
         const error = document.getElementById('due-error');
         showError(error, '');
         const due = document.getElementById('due-input').value || null;
         try {
-          const { task } = await api('PATCH', `/api/tasks/${encodeURIComponent(taskId)}`, { due }, { 'If-Match': `"${current.version}"` });
+          const { task } = await call('PATCH', `/api/tasks/${encodeURIComponent(taskId)}`, { due }, { 'If-Match': `"${current.version}"` });
           current = task;
           // [FN-20] Only the date text is replaced: the Overdue mark computed on load stays. Stale derived state
           if (bugs.includes('FN-20')) document.getElementById('task-due-date').textContent = task.due ? `Due ${task.due}` : 'No due date';
@@ -364,12 +384,13 @@
 
       markReady();
       try {
-        ({ user: me } = await api('GET', '/api/me'));
+        ({ user: me } = await call('GET', '/api/me'));
         await loadTask();
         await Promise.all([loadComments(), loadShares(), loadAttachments()]);
       } catch (err) {
         if (err.status === 401) {
-          session.token = null;
+          // Only this page's session is forgotten: another tab may already have signed in anew.
+          if (session.token === pageToken) session.token = null;
           toLogin();
         } else {
           showError(document.getElementById('page-error'), err.status === 404 ? 'Task not found' : err.message);

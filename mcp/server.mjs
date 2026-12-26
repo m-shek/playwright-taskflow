@@ -31,6 +31,71 @@ const defectSelection = z
   .union([z.literal('all'), z.array(z.enum(DEFECT_IDS)).min(1).max(DEFECT_IDS.length)])
   .describe('"all", or defect IDs from taskflow://defects, e.g. ["SEC-04", "FN-02"]');
 
+const IS_WINDOWS = process.platform === 'win32';
+/** After a forced stop, how long to wait for the output pipes to close before giving up on them. */
+const PIPE_GRACE_MS = 5_000;
+/** How long each stop step may take before the next, harder one (or giving up). */
+const KILL_WAIT_MS = 5_000;
+
+const hasExited = (child) => child.exitCode !== null || child.signalCode !== null;
+
+/** Resolves true when the child exits within `ms`, false otherwise. Never waits longer. */
+function waitForExit(child, ms) {
+  return new Promise((done) => {
+    if (hasExited(child)) return done(true);
+    const onExit = () => {
+      clearTimeout(timer);
+      done(true);
+    };
+    const timer = setTimeout(() => {
+      child.off('exit', onExit);
+      done(false);
+    }, ms);
+    child.once('exit', onExit);
+  });
+}
+
+/** Signals the child's process group (POSIX, spawned detached), or the child alone if that fails. */
+function signalGroup(child, signal) {
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    try {
+      child.kill(signal);
+    } catch {
+      // already gone
+    }
+  }
+}
+
+/**
+ * Stops a child process together with what it started, and resolves true once it has exited
+ * (false if it would not, after at most two waits of `waitMs`). child.kill() alone ends only the
+ * parent. Windows: `taskkill /T` ends the whole tree, with child.kill() if taskkill fails.
+ * POSIX: the child must be spawned with `detached: true` to lead its own process group; the group
+ * gets SIGTERM, then SIGKILL. Processes that Playwright started in groups of their own are stopped
+ * by Playwright's own SIGTERM handling, not by the group signal.
+ */
+export async function killTree(child, { waitMs = KILL_WAIT_MS } = {}) {
+  if (hasExited(child)) return true;
+  if (IS_WINDOWS) {
+    await new Promise((done) => {
+      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      killer.on('error', () => { child.kill(); done(); });
+      killer.on('exit', (code) => { if (code !== 0) child.kill(); done(); });
+    });
+    return waitForExit(child, waitMs);
+  }
+  signalGroup(child, 'SIGTERM');
+  if (await waitForExit(child, waitMs)) return true;
+  signalGroup(child, 'SIGKILL');
+  return waitForExit(child, waitMs);
+}
+
+/** Hunts in progress, so a shutdown can stop them too. A hunt stays here until its pipes close. */
+const activeHunts = new Set();
+export const stopHunts = () => Promise.all([...activeHunts].map((child) => killTree(child)));
+
 /** Runs the bug detectors with the selected defects switched on and returns the defect report. */
 export async function runHunt(selection, { root = ROOT, timeoutMs = HUNT_TIMEOUT_MS } = {}) {
   const ids = selection === 'all' ? [] : [...new Set(selection)];
@@ -46,15 +111,21 @@ export async function runHunt(selection, { root = ROOT, timeoutMs = HUNT_TIMEOUT
   const startedAt = Date.now();
 
   const { code, output, timedOut } = await new Promise((done, fail) => {
-    const child = spawn(process.execPath, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: !IS_WINDOWS });
+    activeHunts.add(child);
     let output = '';
     const keep = (chunk) => { output = (output + chunk).slice(-OUTPUT_TAIL * 4); };
     child.stdout.on('data', keep);
     child.stderr.on('data', keep);
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
-    child.on('error', (error) => { clearTimeout(timer); fail(error); });
-    child.on('close', (code) => { clearTimeout(timer); done({ code, output, timedOut }); });
+    const timer = setTimeout(async () => {
+      timedOut = true;
+      await killTree(child); // bounded: resolves even if the process would not stop
+      // A grandchild that survived may still hold the output pipes, and 'close' waits for them.
+      setTimeout(() => done({ code: child.exitCode, output, timedOut }), PIPE_GRACE_MS).unref();
+    }, timeoutMs);
+    child.on('error', (error) => { clearTimeout(timer); activeHunts.delete(child); fail(error); });
+    child.on('close', (code) => { clearTimeout(timer); activeHunts.delete(child); done({ code, output, timedOut }); });
   });
 
   let report;
@@ -112,6 +183,7 @@ export function createAppManager({ root = ROOT, port = APP_PORT } = {}) {
         // HOST pins secure mode to loopback too; with BUGS the server picks loopback itself.
         env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', BUGS: bugs, DEV_OUTBOX: '1' },
         stdio: ['ignore', 'pipe', 'pipe'],
+        detached: !IS_WINDOWS,
       });
       let log = '';
       child.stdout.on('data', (chunk) => { log += chunk; });
@@ -136,9 +208,7 @@ export function createAppManager({ root = ROOT, port = APP_PORT } = {}) {
       if (!app) return false;
       const { child } = app;
       app = undefined;
-      const exited = new Promise((done) => child.once('exit', done));
-      child.kill();
-      await exited;
+      await killTree(child);
       return true;
     },
   };
@@ -344,12 +414,20 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { serveStdio } = await import('@modelcontextprotocol/server/stdio');
   const apps = createAppManager();
   const handle = serveStdio(() => createServer({ apps }));
+  let closing = false;
   const shutdown = async () => {
-    await apps.stop();
+    if (closing) return;
+    closing = true;
+    await Promise.all([apps.stop(), stopHunts()]);
     await handle.close();
     process.exit(0);
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  // A client usually ends the session by closing stdin, without a signal. The app and a running
+  // hunt must not outlive it. (A forced kill of this process cannot be caught: on Windows its
+  // children then stay, which is why stop_app exists.)
+  process.stdin.on('end', shutdown);
+  process.stdin.on('close', shutdown);
   console.error('TaskFlow MCP server ready on stdio');
 }

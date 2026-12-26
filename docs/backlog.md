@@ -60,6 +60,16 @@ Candidate IDs are not executable `BUGS` values. The former FN-12…FN-17 candida
 | --- | --- | --- |
 | 27, 50, 65, 77, 79, 89, 94, 98, 100 | Eight real defects found by probing the current version | [docs/findings/](findings/) |
 
+## 5. Open after the review of 2026-12
+
+Fixed items are in [DECISIONS.md](../DECISIONS.md). These remain:
+
+| Topic | What is left | Why not now |
+| --- | --- | --- |
+| New-task draft | Text typed and left within the first moment, before the page script attaches its handlers, is not kept. Needs a synchronous owner mark or saving from `page-token.js` | Needs a design for binding the draft without async hashing |
+| Avatar DNS | The lookup is bounded by the 5 s budget, but parallel lookups are not limited | Low risk on a single-user training stand |
+| Security log | Reset requests for unknown e-mails add a log row each, with no retention policy | Needs a retention rule for the whole log, not only for resets |
+
 ---
 
 <a id="ru"></a>
@@ -123,3 +133,13 @@ Candidate IDs are not executable `BUGS` values. The former FN-12…FN-17 candida
 | Gemini | Что | Где |
 | --- | --- | --- |
 | 27, 50, 65, 77, 79, 89, 94, 98, 100 | Восемь реальных недоработок, найденных зондом в текущей версии | [docs/findings/](findings/) |
+
+## 5. Открыто после ревью 12.2026
+
+Исправленное — в [DECISIONS.md](../DECISIONS.md). Осталось:
+
+| Тема | Что осталось | Почему не сейчас |
+| --- | --- | --- |
+| Черновик новой задачи | Текст, набранный и брошенный в первый момент, до того как скрипт страницы подключил обработчики, не сохраняется. Нужна синхронная отметка владельца или сохранение из `page-token.js` | Нужна схема привязки черновика без асинхронного хеширования |
+| DNS аватара | Поиск ограничен бюджетом 5 с, но число параллельных запросов не ограничено | Низкий риск на учебном стенде с одним пользователем |
+| Журнал безопасности | Каждый запрос сброса для неизвестного email добавляет строку, политики хранения нет | Нужно правило хранения для всего журнала, а не только для сбросов |

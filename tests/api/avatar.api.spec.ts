@@ -97,6 +97,18 @@ test.describe('Avatar by URL (FR-13.3)', () => {
     });
   }
 
+  test('a refused answer is not read to the end: the app hangs up on an endless redirect body', async ({ freshUser: { api }, request }) => {
+    const id = uniqueId();
+    const response = await api.setAvatar(`${STAND_ORIGIN}/endless-redirect/${id}`);
+
+    expect(response.status()).toBe(422);
+    expect((await response.json()).error.message).toBe('Avatar URL redirects; redirects are not followed');
+    // The stand counts the moment the app closes the connection; draining would keep it open forever.
+    await expect
+      .poll(async () => (await (await request.get(`${STAND_ORIGIN}/probes/${id}-closed`)).json()).hits, { timeout: 3_000 })
+      .toBe(1);
+  });
+
   // Each of these names a non-public address; none of them is ever contacted.
   const internal = {
     'IPv4 loopback': `http://127.0.0.1:${APP_PORT}/api/health`,
@@ -109,6 +121,11 @@ test.describe('Avatar by URL (FR-13.3)', () => {
     'a decimal IP': `http://2130706433:${APP_PORT}/`,
     'a hexadecimal IP': `http://0x7f000001:${APP_PORT}/`,
     'an IPv4-mapped IPv6 address': `http://[::ffff:127.0.0.1]:${APP_PORT}/`,
+    // Transition addresses carry an IPv4 address inside; a relay may deliver to it.
+    'an IPv4-compatible IPv6 address (::/96)': `http://[::127.0.0.1]:${APP_PORT}/`,
+    'a 6to4 address wrapping 127.0.0.1': `http://[2002:7f00:1::]:${APP_PORT}/`,
+    'a Teredo address': 'http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/',
+    'a local-use NAT64 address': `http://[64:ff9b:1::7f00:1]:${APP_PORT}/`,
     'the stand under another name (only its exact origin is trusted)': STAND_ORIGIN.replace('127.0.0.1', 'localhost') + '/avatar.png',
   };
   for (const [name, url] of Object.entries(internal)) {
