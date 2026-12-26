@@ -64,6 +64,54 @@ test('an invisible display name still has a raw length limit', async ({ freshUse
   expect((await (await api.me()).json()).user.displayName).toBe('');
 });
 
+// Review of 2026-12: characters that reorder or hide text in names (FR-13.1).
+// "‮" turns "abc‮txt.exe" into what reads as "abcexe.txt"; "\u0085" is a C1 line break.
+const unsafeNames: [string, string][] = [
+  ['a right-to-left override', 'evil‮txt'],
+  ['a left-to-right isolate', 'name⁦x'],
+  ['an Arabic letter mark', 'name؜x'],
+  ['a C1 control (NEL)', 'abc\u0085def'],
+];
+test.describe('Names refuse control and text-direction characters (FR-13.1)', () => {
+  for (const [what, name] of unsafeNames) {
+    test(`a username with ${what} is refused`, async ({ anonApi }) => {
+      const response = await anonApi.register(buildUser({ username: name }));
+      expect(response.status()).toBe(422);
+      expect((await response.json()).error.field).toBe('username');
+    });
+
+    test(`a display name with ${what} is refused`, async ({ freshUser: { api } }) => {
+      const response = await api.updateMe({ displayName: name });
+      expect(response.status()).toBe(422);
+      expect((await response.json()).error.field).toBe('displayName');
+    });
+
+    test(`a file name with ${what} is refused`, async ({ freshUser: { api } }) => {
+      const task = await api.task({ title: uniqueTitle('Files') });
+      const response = await api.upload(task.id, `${name}.txt`, 'text');
+      expect(response.status()).toBe(422);
+      expect((await response.json()).error.field).toBe('name');
+    });
+  }
+
+  test('ordinary right-to-left text is still a valid display name', async ({ freshUser: { api } }) => {
+    expect((await api.updateMe({ displayName: 'שלום עולם' })).status()).toBe(200);
+  });
+});
+
+test.describe('Downloads are not cached (FR-16.3)', () => {
+  test('an attachment download says private, no-store', async ({ freshUser: { api } }) => {
+    const task = await api.task({ title: uniqueTitle('Files') });
+    const attachment = await api.attachment(task.id, 'notes.txt', 'secret notes');
+    expect((await api.download(task.id, attachment.id)).headers()['cache-control']).toBe('private, no-store');
+  });
+
+  test('the CSV export says private, no-store', async ({ freshUser: { api } }) => {
+    await api.task({ title: uniqueTitle('Exported') });
+    expect((await api.exportCsv()).headers()['cache-control']).toBe('private, no-store');
+  });
+});
+
 test('CSV preserves cell boundaries and neutralizes formulas after leading controls are trimmed', async ({ freshUser: { api } }) => {
   const titles = ['\t=1+1', '\r@SUM(1)', '\n+1', 'normal\r\n=1+1', '"quoted",=1+1'];
   for (const title of titles) await api.task({ title, tags: ['\t=tag', 'normal\r\n@tag'] });

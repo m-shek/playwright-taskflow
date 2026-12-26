@@ -10,7 +10,7 @@ test('[SEC-05a · A05:2025 · CWE-79] HTML in a comment is shown as text and nev
 
   await page.goto(`/task.html?id=${task.id}`);
 
-  const body = page.getByTestId('comment').locator('.body');
+  const body = page.getByTestId('comment-text');
   // Deterministic checks: innerHTML would create the <img> element synchronously.
   await expect(body).toContainText('<img src="x" onerror=');
   await expect(body.locator('img')).toHaveCount(0);

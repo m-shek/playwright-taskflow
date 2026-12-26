@@ -129,8 +129,12 @@ for (const [net, prefix] of [
 ]) NON_PUBLIC_V4.addSubnet(net, prefix, 'ipv4');
 const NON_PUBLIC_V6 = new BlockList();
 for (const [net, prefix] of [
-  ['::', 128], ['::1', 128], ['64:ff9b::', 96], ['100::', 64],
-  ['2001:db8::', 32], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
+  // ::/96 (IPv4-compatible, deprecated) also covers :: and ::1.
+  ['::', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64],
+  // Transition ranges carry an IPv4 address inside: Teredo (2001::/32) and 6to4 (2002::/16).
+  // A relay may deliver them to that embedded address, so they are refused outright.
+  ['2001::', 32], ['2001:db8::', 32], ['2002::', 16],
+  ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
 ]) NON_PUBLIC_V6.addSubnet(net, prefix, 'ipv6');
 // IPv4-mapped IPv6 (::ffff:127.0.0.1, ::ffff:7f00:1) is refused outright: it only hides an IPv4 address.
 const MAPPED_V4 = new BlockList();
@@ -159,14 +163,24 @@ export async function fetchImage(rawUrl, { checkAddress, trustedOrigin, maxBytes
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new ImageError('Avatar URL must use http or https');
   if (url.username || url.password) throw new ImageError('Avatar URL must not contain credentials');
 
+  // One budget for the whole call: a slow DNS answer counts against the same five seconds.
+  const startedAt = Date.now();
+  const timedOut = () => new ImageError('Avatar download timed out');
+
   let pinned = null;
   if (checkAddress && !(trustedOrigin && url.origin === trustedOrigin)) {
     const host = url.hostname.replace(/^\[|\]$/g, '');
     let records;
+    let dnsTimer;
     try {
-      records = await lookup(host, { all: true, verbatim: true });
-    } catch {
-      throw new ImageError('Avatar host could not be resolved');
+      records = await Promise.race([
+        lookup(host, { all: true, verbatim: true }),
+        new Promise((_, reject) => { dnsTimer = setTimeout(() => reject(timedOut()), timeoutMs); }),
+      ]);
+    } catch (err) {
+      throw err instanceof ImageError ? err : new ImageError('Avatar host could not be resolved');
+    } finally {
+      clearTimeout(dnsTimer);
     }
     if (records.length === 0 || !records.every((r) => isPublicAddress(r.address)))
       throw new ImageError('Avatar URL must point to a public address');
@@ -185,10 +199,16 @@ export async function fetchImage(rawUrl, { checkAddress, trustedOrigin, maxBytes
     };
     // `timeout` below only limits idle time between packets; this caps the whole download,
     // so a server that drips one byte at a time cannot hold the request open.
-    const deadline = setTimeout(() => abort(new ImageError('Avatar download timed out')), timeoutMs);
+    const deadline = setTimeout(() => abort(timedOut()), Math.max(0, timeoutMs - (Date.now() - startedAt)));
     const settle = (fn, value) => {
       clearTimeout(deadline);
       fn(value);
+    };
+    // A refused answer is not read to the end: its body has no size limit and could stream forever.
+    const refuse = (err) => {
+      failure ??= err;
+      settle(reject, err);
+      req.destroy();
     };
     const req = client.get(
       url,
@@ -198,14 +218,9 @@ export async function fetchImage(rawUrl, { checkAddress, trustedOrigin, maxBytes
         ...(pinned && { lookup: lookupPinned }),
       },
       (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400) {
-          res.resume();
-          return settle(reject, new ImageError('Avatar URL redirects; redirects are not followed'));
-        }
-        if (res.statusCode !== 200) {
-          res.resume();
-          return settle(reject, new ImageError(`Avatar URL answered ${res.statusCode}`));
-        }
+        if (res.statusCode >= 300 && res.statusCode < 400)
+          return refuse(new ImageError('Avatar URL redirects; redirects are not followed'));
+        if (res.statusCode !== 200) return refuse(new ImageError(`Avatar URL answered ${res.statusCode}`));
         const chunks = [];
         let size = 0;
         res.on('data', (chunk) => {
@@ -221,7 +236,7 @@ export async function fetchImage(rawUrl, { checkAddress, trustedOrigin, maxBytes
         });
       },
     );
-    req.on('timeout', () => abort(new ImageError('Avatar download timed out')));
+    req.on('timeout', () => abort(timedOut()));
     req.on('error', (err) => settle(reject, failure ?? (err instanceof ImageError ? err : new ImageError('Avatar could not be downloaded'))));
   });
 }

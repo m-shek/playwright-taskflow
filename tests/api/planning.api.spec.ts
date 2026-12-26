@@ -105,7 +105,7 @@ test.describe('Summary (FR-17.2, FR-17.3)', () => {
     expect((await api.stats()).total).toBe(0);
   });
 
-  test('"today" follows the timeZone parameter, then the profile, then UTC', async ({ freshUser: { api } }) => {
+  test('"today" follows the profile, then the timeZone parameter, then UTC (FR-17.2)', async ({ freshUser: { api } }) => {
     // Kiritimati (UTC+14) and Pago Pago (UTC-11) are a whole calendar day apart at any moment.
     const plus14 = 'Pacific/Kiritimati';
     const minus11 = 'Pacific/Pago_Pago';
@@ -119,13 +119,16 @@ test.describe('Summary (FR-17.2, FR-17.3)', () => {
 
     expect((await statsIn('UTC')).timeZone).toBe('UTC');
 
-    expect((await api.updateMe({ timeZone: plus14 })).status()).toBe(200);
-    const fromProfile = await statsIn(plus14);
-    expect(fromProfile.timeZone).toBe(plus14);
-
+    // No zone in the profile yet: the browser's zone from the parameter is the default.
     const fromParameter = await statsIn(minus11, minus11);
     expect(fromParameter.timeZone).toBe(minus11);
-    expect(fromParameter.today).not.toBe(fromProfile.today);
+
+    // Once the profile has a zone, it wins over the parameter.
+    expect((await api.updateMe({ timeZone: plus14 })).status()).toBe(200);
+    const fromProfile = await statsIn(plus14, minus11);
+    expect(fromProfile.timeZone).toBe(plus14);
+    expect(fromProfile.today).not.toBe(fromParameter.today);
+    expect((await statsIn(plus14)).timeZone).toBe(plus14);
   });
 
   test('overdue is counted against the same "today" in the requested zone and in the profile zone', async ({ freshUser: { api } }) => {
@@ -253,7 +256,8 @@ test.describe('Versions and If-Match (FR-18.3)', () => {
     expect((await (await api.getTask(task.id)).json()).task.version).toBe(3);
   });
 
-  for (const header of ['1', 'W/"1"', '"one"', '"1", "2"', '""']) {
+  // "01" names the same number but is not the tag "1" the server sent: tags compare as strings.
+  for (const header of ['1', 'W/"1"', '"one"', '"1", "2"', '""', '"01"']) {
     test(`a malformed If-Match ${header} is a bad request`, async ({ freshUser: { api } }) => {
       const task = await api.task({ title: uniqueTitle('Versioned') });
 

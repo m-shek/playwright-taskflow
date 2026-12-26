@@ -6,7 +6,7 @@
 
 **At a glance**
 
-- **507 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request.
+- **532 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request.
 - **47 planted defects** from OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE and common functional bug classes; each is caught by its own detector test. [Live evidence: 47 of 47 caught](https://m-shek.github.io/playwright-taskflow/bug-report.html).
 - **18 real bugs found and fixed**: 10 by the tests and reviews, 8 by probing typical bug classes ([below](#real-bugs-found-by-the-tests)).
 - **MCP server for AI agents** ([below](#mcp-server-for-ai-agents)): an agent can list the defects, start the app with one switched on, reproduce it and prove the detector catches it.
@@ -94,10 +94,10 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: tasks | 30 | CRUD and persistence, status filters, newest-first order, POST/PATCH validation and boundaries, atomic rejection, tag normalisation, authentication, access control (IDOR) |
 | API: search and pages | 14 | Defaults, eight invalid parameters, page past the end, order, search with filters, `%` and `_` as literal text |
 | API: profile | 7 | Display name and username rules, case-insensitive conflicts, non-editable fields ignored |
-| API: sessions and passwords | 38 | JWT claims and lifetime, edited and foreign-algorithm tokens, malformed tokens, expiry on a server with a known key, login lock with Retry-After, lock per account, normalised e-mails, password change, one-time reset links, outbox only in development |
+| API: sessions and passwords | 40 | JWT claims and lifetime, edited and foreign-algorithm tokens, malformed tokens, expiry on a server with a known key, login lock with Retry-After, lock per account, normalised e-mails, password change, one-time reset links, at most three live links per account, outbox only in development |
 | API: attachments | 39 | Four types round-trip byte for byte, download headers, non-ASCII names, type checked by content, size and count limits, bad names, viewer and editor rights, access re-checked after a slow upload, files on disk under generated names and removed with the task, parallel uploads cannot exceed the limit, a task deleted mid-upload leaves no files |
-| API: avatar by URL | 31 | PNG and JPEG from a local image stand, type from the bytes, 1 MB limit, redirects not followed, eleven internal addresses refused before connecting (loopback, IPv6, decimal and hex IPs, mapped IPv6, cloud metadata), bad schemes and credentials, a dropped connection and a byte-by-byte trickle end in 422 instead of a hang, a session that ends during the download stores nothing |
-| API: due dates, summary, plan, versions | 46 | Calendar dates incl. leap years, sorting by due with undated last, the `dueTo` filter, completion percent rounding, overdue rules, "today" by parameter, profile or UTC, profile time zone, the 50-task limit, ETag and If-Match: current, outdated, future, malformed and parallel versions |
+| API: avatar by URL | 36 | PNG and JPEG from a local image stand, type from the bytes, 1 MB limit, redirects not followed and their bodies not read, fifteen internal addresses refused before connecting (loopback, IPv6, decimal and hex IPs, mapped and IPv4-compatible IPv6, 6to4, Teredo, NAT64, cloud metadata), bad schemes and credentials, a dropped connection and a byte-by-byte trickle end in 422 instead of a hang, a session that ends during the download stores nothing |
+| API: due dates, summary, plan, versions | 47 | Calendar dates incl. leap years, sorting by due with undated last, the `dueTo` filter, completion percent rounding, overdue rules, "today" by profile, then parameter, then UTC, profile time zone, the 50-task limit, ETag and If-Match: current, outdated, future, malformed (including `"01"`) and parallel versions |
 | API: security log | 17 | Logins, failures with the reason, lock, logout, password change and reset, blocking, admin role, denied admin access; no passwords, tokens or reset links in the log; huge e-mails cut; admin-only, newest first, filters and validation |
 | API: errors, headers, CORS, v0 | 20 | A 500 gives only a message and an id, the details reach the server log under that id; CSP with the hash of each page's script; X-Frame-Options, nosniff, Referrer-Policy; CORS for the app's own origin only, look-alike origins refused; every `/api/v0` route is 410 |
 | API: admin | 5 | User list with task counts, blocking revokes sessions and login, self-block refused |
@@ -105,15 +105,16 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: comments | 9 | Who may read, write and delete; length boundaries; ordering |
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
 | Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
-| UI | 58 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, the new-task draft (with a real back/forward cache restore), edit conflicts, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
+| UI | 60 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, the new-task draft (with a real back/forward cache restore), edit conflicts, the task page bound to the session it was opened with, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination |
 | Real findings | 38 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
 | Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
+| Independent review 2026-12 (Codex + Claude) | 15 | Control and text-direction characters refused in usernames, display names and file names (ordinary right-to-left text still accepted); `Cache-Control: private, no-store` on attachment downloads and the CSV export |
 | Bug detectors | 47 | One per planted defect (table above) |
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-507 Playwright tests in total, plus 10 Node.js tests for defect report verdicts (`npm run test:report`).
+532 Playwright tests in total, plus 10 Node.js tests for defect report verdicts (`npm run test:report`).
 
 ## How it is built
 
@@ -196,7 +197,8 @@ Design choices:
 - **Only catalogue IDs reach a process.** The input schema is an enum of the 47 IDs; anything else is refused before a handler runs. Playwright is started through Node without a shell.
 - **Lean results.** `run_detectors` returns counts and only the rows that need attention; the log tail is attached only when something failed. The full report is a resource the agent reads when it needs it.
 - **No collisions.** One hunt at a time, and no hunt while the manual app is running; the manual app uses its own port and loopback only.
-- **Tested.** 24 unit tests through a real MCP client with the hunt replaced by a fake (`npm run test:mcp`), plus an end-to-end test that reproduces SEC-04 through `start_app` and catches it through `run_detectors` (`npm run test:mcp:e2e`). Both run in CI.
+- **Stopping is bounded.** A timed-out hunt and `stop_app` stop the process and what it started: `taskkill /T` on Windows; on Linux and macOS the process group gets SIGTERM, then SIGKILL after 5 s. Web servers and browsers that Playwright starts in groups of their own are stopped by Playwright's own SIGTERM handling. When the client closes stdin, the server stops the app and any hunt and exits on its own. A forced kill of the server itself cannot be caught; on Windows Node's job object still takes its direct children down.
+- **Tested.** 26 unit tests through a real MCP client with the hunt replaced by a fake (`npm run test:mcp`), plus an end-to-end test that reproduces SEC-04 through `start_app` and catches it through `run_detectors` (`npm run test:mcp:e2e`). Both run in CI.
 
 ```bash
 npm run mcp                                       # serve over stdio
@@ -255,7 +257,7 @@ docs/                  requirements, defect catalogue, manual bug reports (docs/
 
 **Коротко**
 
-- **507 тестов Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request.
+- **532 теста Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request.
 - **47 встроенных дефектов** из OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE и типичных функциональных классов ошибок; каждый ловит свой тест-детектор. [Витрина: поймано 47 из 47](https://m-shek.github.io/playwright-taskflow/bug-report.html).
 - **18 реальных багов найдено и исправлено**: 10 — тестами и ревью, 8 — проверкой типичных классов ошибок ([ниже](#реальные-баги-найденные-тестами)).
 - **MCP-сервер для AI-агентов** ([ниже](#mcp-сервер-для-ai-агентов)): агент видит каталог дефектов, запускает приложение с нужным дефектом, воспроизводит его и доказывает, что детектор его ловит.
@@ -343,10 +345,10 @@ npm run test:hunt -- SEC-04    # только один дефект
 | API: задачи | 30 | CRUD и сохранение, фильтры, новые первыми, валидация и границы POST/PATCH, атомарный отказ, нормализация тегов, авторизация, контроль доступа (IDOR) |
 | API: поиск и страницы | 14 | Значения по умолчанию, восемь неверных параметров, страница за концом списка, порядок, поиск с фильтром, `%` и `_` как обычный текст |
 | API: профиль | 7 | Правила имени и отображаемого имени, конфликты без учёта регистра, нередактируемые поля игнорируются |
-| API: сессии и пароли | 38 | Состав и срок JWT, изменённые токены и чужие алгоритмы, испорченные токены, истечение срока на сервере с известным ключом, блокировка входа с Retry-After, блокировка по аккаунту, нормализация email, смена пароля, одноразовые ссылки сброса, outbox только для разработки |
+| API: сессии и пароли | 40 | Состав и срок JWT, изменённые токены и чужие алгоритмы, испорченные токены, истечение срока на сервере с известным ключом, блокировка входа с Retry-After, блокировка по аккаунту, нормализация email, смена пароля, одноразовые ссылки сброса, не больше трёх действующих ссылок на аккаунт, outbox только для разработки |
 | API: вложения | 39 | Четыре типа побайтно туда и обратно, заголовки скачивания, имена не на латинице, тип по содержимому, лимиты размера и количества, неверные имена, права наблюдателя и редактора, повторная проверка доступа после медленной загрузки, файлы на диске под сгенерированными именами и удаление вместе с задачей, параллельные загрузки не превышают лимит, задача, удалённая во время загрузки, не оставляет файлов |
-| API: аватар по ссылке | 31 | PNG и JPEG с локального стенда картинок, тип по байтам, лимит 1 МБ, редиректы не выполняются, одиннадцать внутренних адресов отклоняются до подключения (loopback, IPv6, десятичный и шестнадцатеричный IP, mapped IPv6, метаданные облака), неверные схемы и учётные данные в адресе, оборванное соединение и отдача по байту в секунду дают 422, а не зависание, сессия, завершённая во время скачивания, ничего не сохраняет |
-| API: сроки, сводка, тариф, версии | 46 | Календарные даты с високосными годами, сортировка по сроку с задачами без даты в конце, фильтр `dueTo`, округление процента, правила просрочки, «сегодня» по параметру, профилю или UTC, часовой пояс профиля, лимит 50 задач, ETag и If-Match: текущая, устаревшая, будущая, неверная и параллельные версии |
+| API: аватар по ссылке | 36 | PNG и JPEG с локального стенда картинок, тип по байтам, лимит 1 МБ, редиректы не выполняются и их тело не читается, пятнадцать внутренних адресов отклоняются до подключения (loopback, IPv6, десятичный и шестнадцатеричный IP, mapped и IPv4-compatible IPv6, 6to4, Teredo, NAT64, метаданные облака), неверные схемы и учётные данные в адресе, оборванное соединение и отдача по байту в секунду дают 422, а не зависание, сессия, завершённая во время скачивания, ничего не сохраняет |
+| API: сроки, сводка, тариф, версии | 47 | Календарные даты с високосными годами, сортировка по сроку с задачами без даты в конце, фильтр `dueTo`, округление процента, правила просрочки, «сегодня» по профилю, затем параметру, затем UTC, часовой пояс профиля, лимит 50 задач, ETag и If-Match: текущая, устаревшая, будущая, неверная (включая `"01"`) и параллельные версии |
 | API: журнал безопасности | 17 | Входы, отказы с причиной, блокировка входа, выход, смена и сброс пароля, блокировка пользователя, назначение администратора, отказ в доступе к админке; в журнале нет паролей, токенов и ссылок сброса; длинный email обрезается; только для admin, новые сверху, фильтры и проверка параметров |
 | API: ошибки, заголовки, CORS, v0 | 20 | Ошибка 500 — только сообщение и id, подробности попадают в журнал сервера под тем же id; CSP с хешем скрипта каждой страницы; X-Frame-Options, nosniff, Referrer-Policy; CORS только для своего origin, похожие адреса отклоняются; любой маршрут `/api/v0` отвечает 410 |
 | API: администрирование | 5 | Список пользователей с числом задач, блокировка отзывает сессии и вход, самоблокировка запрещена |
@@ -354,15 +356,16 @@ npm run test:hunt -- SEC-04    # только один дефект
 | API: комментарии | 9 | Кто может читать, писать и удалять; границы длины; порядок |
 | API: экспорт | 4 | Заголовки CSV и BOM, только свои задачи, кавычки и кириллица без потерь |
 | Сервер и устойчивость | 16 | Маршруты, методы, выход за public, лимит тела, равные даты, неверный Host, огромные номера страниц, уникальность имён с Unicode |
-| UI | 58 | Вход, сброс пароля, вложения, окно доступа (фокус, Esc, неактивный фон, 375 px), все страницы под CSP и блокировка внедрённой разметки, сроки и сводка, черновик новой задачи (с настоящим возвратом из кэша страниц), конфликты правок, задачи, совместная работа в двух браузерах, комментарии и разметка, поиск по ссылке, скачивание CSV, пагинация |
+| UI | 60 | Вход, сброс пароля, вложения, окно доступа (фокус, Esc, неактивный фон, 375 px), все страницы под CSP и блокировка внедрённой разметки, сроки и сводка, черновик новой задачи (с настоящим возвратом из кэша страниц), конфликты правок, страница задачи привязана к сессии, с которой открыта, задачи, совместная работа в двух браузерах, комментарии и разметка, поиск по ссылке, скачивание CSV, пагинация |
 | Реальные находки | 38 | Невидимый текст, лимиты в видимых символах, длинные слова, размер цели, фильтры в адресе, возврат после входа с защитой от открытого редиректа, подтверждение удаления, согласованные лимиты клиента и сервера |
 | Независимое ревью (Codex) | 26 | Гонки с отзывом прав, блокировкой и удалением; кодированные редиректы; HTML везде как текст; счётчики тегов и имени; Escape в диалогах; вёрстка на 375 px; многозначные номера страниц |
 | Независимое ревью этапа 3 (Codex) | 17 | Точные границы сроков на сервере с управляемыми часами (JWT 8 ч, ссылка сброса 30 мин, блокировка 15 мин), только HS256 даже при верной подписи, параллельное подтверждение сброса, обход блокировки через X-Forwarded-For невозможен, испорченные тела запросов, ожидающая смена пароля после выхода, сброса или другой смены |
+| Независимое ревью 12.2026 (Codex + Claude) | 15 | Управляющие символы и символы смены направления текста отклоняются в именах пользователей, отображаемых именах и именах файлов (обычный текст справа налево принимается); `Cache-Control: private, no-store` при скачивании вложений и экспорте CSV |
 | Детекторы дефектов | 47 | По одному на каждый встроенный дефект (таблица выше) |
 | Режим дефектов | 11 | Точный набор дефектов, детектор на каждый дефект, полоса на шести страницах, привязка к 127.0.0.1, неизвестные ID |
 | Подготовка | 1 | Вход и сохранение состояния браузера |
 
-Всего 507 тестов Playwright и 10 тестов Node.js для результатов витрины (`npm run test:report`).
+Всего 532 теста Playwright и 10 тестов Node.js для результатов витрины (`npm run test:report`).
 
 ## Как устроено
 
@@ -445,7 +448,8 @@ npm run test:hunt -- SEC-04    # только один дефект
 - **До процесса доходят только ID из каталога.** Схема входа — перечисление 47 ID; всё остальное отклоняется до вызова обработчика. Playwright запускается через Node без shell.
 - **Короткие ответы.** `run_detectors` возвращает счётчики и только строки, требующие внимания; конец лога прикладывается, только если что-то упало. Полный отчёт — ресурс, который агент читает при необходимости.
 - **Без столкновений.** Одна охота за раз и никакой охоты, пока запущено приложение для ручной проверки; у него свой порт и только loopback.
-- **Покрыт тестами.** 24 unit-теста через настоящий MCP-клиент с подменённой охотой (`npm run test:mcp`) и сквозной тест: SEC-04 воспроизводится через `start_app` и ловится через `run_detectors` (`npm run test:mcp:e2e`). Оба идут в CI.
+- **Остановка ограничена по времени.** Охота по таймауту и `stop_app` останавливают процесс и то, что он запустил: `taskkill /T` в Windows; в Linux и macOS группа процессов получает SIGTERM, а через 5 с — SIGKILL. Веб-серверы и браузеры, которые Playwright запускает в отдельных группах, останавливает сам Playwright по SIGTERM. Когда клиент закрывает stdin, сервер останавливает приложение и охоту и сам завершается. Принудительное завершение самого сервера перехватить нельзя; в Windows его прямые дочерние процессы всё равно снимает job-объект Node.
+- **Покрыт тестами.** 26 unit-тестов через настоящий MCP-клиент с подменённой охотой (`npm run test:mcp`) и сквозной тест: SEC-04 воспроизводится через `start_app` и ловится через `run_detectors` (`npm run test:mcp:e2e`). Оба идут в CI.
 
 ```bash
 npm run mcp                                       # сервер по stdio

@@ -13,6 +13,10 @@ test('[FN-12 · lost input] a half-filled new task survives opening another task
   const existing = await api.task({ title: uniqueTitle('Existing') });
   await signIn(page, api.authToken!);
   await page.goto('/tasks.html');
+  // The page script attaches the draft handlers after a few requests (markReady() comes later still).
+  // On a loaded machine the typing and the click could otherwise finish before that, and the test
+  // would measure that race instead of what Back does to the form.
+  await expect(page.getByRole('button', { name: 'Add task' })).toBeEnabled();
 
   // The user starts a task, then checks another one before finishing it.
   await page.getByLabel('Title', { exact: true }).fill('Call the bank about the card');

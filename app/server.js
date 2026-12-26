@@ -32,6 +32,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SESSION_TTL_S = 8 * 60 * 60; // FR-21.2
 const LOGIN_LIMIT = { failures: 5, lockMs: 15 * 60_000 }; // FR-21.1
 const RESET_TTL_MS = 30 * 60_000; // FR-19.2
+const RESET_MAX_OPEN = 3; // live reset links per account (FR-19.4)
 // Password reset e-mails go to an in-memory outbox readable at GET /api/dev/outbox (FR-19.2).
 // It exposes reset links, so it exists only when DEV_OUTBOX=1.
 const DEV_OUTBOX = process.env.DEV_OUTBOX === '1';
@@ -299,12 +300,18 @@ function sendResetMail(user, token) {
   if (outbox.length > 1000) outbox.shift();
 }
 
+// C0 and C1 controls, DEL, and the bidi embeddings, overrides and isolates (U+202A-U+202E,
+// U+2066-U+2069, U+061C): in a name they can reorder what others see ("abc‮txt.exe").
+const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f؜‪-‮⁦-⁩]/;
+
 function validateUsername(value) {
   const username = typeof value === 'string' ? value.trim() : '';
   const { min, max } = LIMITS.username;
   // R-01, R-02: invisible names are blank; length counts visible characters.
   if (checkLength(username, { min, max }))
     return { error: [`Username must be ${min}-${max} characters`, 'username'] };
+  if (UNSAFE_NAME_CHARS.test(username))
+    return { error: ['Username must not contain control or text-direction characters', 'username'] };
   return { value: username };
 }
 
@@ -615,12 +622,21 @@ async function handleApi(req, res, url) {
     const user = findUserByEmail(email);
     audit('password_reset_requested', req, { userId: user?.id ?? null, email, details: { known: Boolean(user) } });
     if (user) {
-      const token = randomBytes(32).toString('base64url');
-      // Only a hash is stored: a database leak does not hand out working links.
-      db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
-        sha256(token), user.id, Date.now() + RESET_TTL_MS,
-      );
-      sendResetMail(user, token);
+      const now = Date.now();
+      // Used and expired links can never work again: drop them, so repeated requests do not
+      // pile up rows. SEC-10c keeps them, because that defect still accepts old links.
+      if (!bug('SEC-10c')) db.prepare('DELETE FROM password_resets WHERE used = 1 OR expires_at <= ?').run(now);
+      // At most RESET_MAX_OPEN live links per account: an anonymous caller cannot flood one
+      // mailbox or the database. Over the cap nothing is sent, and the answer stays the same 202.
+      const open = db.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND used = 0 AND expires_at > ?').get(user.id, now).n;
+      if (open < RESET_MAX_OPEN) {
+        const token = randomBytes(32).toString('base64url');
+        // Only a hash is stored: a database leak does not hand out working links.
+        db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
+          sha256(token), user.id, now + RESET_TTL_MS,
+        );
+        sendResetMail(user, token);
+      }
     } else if (bug('SEC-11b')) {
       // [SEC-11b] User enumeration: unknown e-mails get a different answer. A07:2025, API2:2023, CWE-204
       return fail(res, 404, 'No account with this email', 'email');
@@ -725,6 +741,8 @@ async function handleApi(req, res, url) {
         const displayName = body.displayName.trim();
         if (checkLength(displayName, { min: 0, max: LIMITS.displayName.max }) === 'long')
           return fail(res, 422, `Display name must be at most ${LIMITS.displayName.max} characters`, 'displayName');
+        if (UNSAFE_NAME_CHARS.test(displayName))
+          return fail(res, 422, 'Display name must not contain control or text-direction characters', 'displayName');
         changes.display_name = displayName;
       }
       if (body.timeZone !== undefined) {
@@ -884,6 +902,8 @@ async function handleApi(req, res, url) {
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="tasks.csv"',
+      // Private data: no copy stays in a browser or proxy cache after logout.
+      'Cache-Control': 'private, no-store',
     });
     // The BOM makes Excel read UTF-8 (Cyrillic titles) correctly.
     return res.end(`﻿${lines.join('\r\n')}\r\n`);
@@ -991,12 +1011,12 @@ async function handleApi(req, res, url) {
   }
 
   if (method === 'GET' && pathname === '/api/stats') {
-    // "Today" depends on where the user is: the timeZone parameter (the browser's zone),
-    // then the profile setting, then UTC (FR-17.2).
+    // "Today" depends on where the user is: the profile setting, then the timeZone parameter
+    // (the browser's zone, the default when the profile has none), then UTC (FR-17.2).
     const requested = url.searchParams.get('timeZone');
     if (requested !== null && !isTimeZone(requested))
       return fail(res, 422, 'timeZone must be an IANA name such as Europe/Berlin', 'timeZone');
-    const timeZone = requested ?? user.timeZone ?? 'UTC';
+    const timeZone = user.timeZone ?? requested ?? 'UTC';
     const today = todayIn(timeZone);
     const tasks = db.prepare('SELECT done, due FROM tasks WHERE owner_id = ?').all(user.id).map((row) => ({ done: row.done === 1, due: row.due }));
     const done = tasks.filter((t) => t.done).length;
@@ -1032,7 +1052,7 @@ async function handleApi(req, res, url) {
       } catch {
         // Broken percent-encoding: reported below as an invalid name.
       }
-      if (!name || /[\u0000-\u001f\u007f]/.test(name) || checkLength(name, { max: 100 }))
+      if (!name || UNSAFE_NAME_CHARS.test(name) || checkLength(name, { max: 100 }))
         return fail(res, 422, 'File name must be 1-100 characters without control characters', 'name');
       const data = await readRaw(req, ATTACHMENT_MAX_BYTES);
       // Session, access and the per-task limit, read fresh. Called after every await, because
@@ -1098,6 +1118,8 @@ async function handleApi(req, res, url) {
         'Content-Type': row.type,
         'Content-Length': data.length,
         'Content-Disposition': contentDisposition(row.name, { inline: active }),
+        // Access can be revoked later; a cached copy would outlive it.
+        'Cache-Control': 'private, no-store',
         ...(!active && { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }),
       });
       return res.end(data);
@@ -1126,7 +1148,8 @@ async function handleApi(req, res, url) {
       const ifMatch = req.headers['if-match'];
       // [FN-07] If-Match is ignored: the last write silently wins. Lost update, CWE-362
       if (ifMatch !== undefined && ifMatch !== '*' && !bug('FN-07')) {
-        const version = /^"(\d{1,9})"$/.exec(ifMatch);
+        // Entity tags compare as exact strings: "01" is not the tag "1" the server sent.
+        const version = /^"(0|[1-9]\d{0,8})"$/.exec(ifMatch);
         if (!version) return fail(res, 400, 'If-Match must be a task version such as "3"');
         if (Number(version[1]) !== task.version) {
           return send(res, 409, { error: { message: 'This task was changed by someone else. Reload it and try again' }, task }, {

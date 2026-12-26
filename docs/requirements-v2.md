@@ -78,7 +78,7 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 
 | ID | Requirement | Defects |
 | --- | --- | --- |
-| FR-13.1 | `PATCH /api/me` changes only `username` and `displayName`. Other fields are ignored. | SEC-04 |
+| FR-13.1 | `PATCH /api/me` changes only `username` and `displayName`. Other fields are ignored. Usernames, display names and file names refuse control characters (C0, C1) and text-direction overrides (U+202A–U+202E, U+2066–U+2069, U+061C). | SEC-04 |
 | FR-13.2 | Changing the password requires the current password and invalidates the other sessions. | SEC-10 |
 | FR-13.3 | The avatar is loaded by URL: the server downloads the image (up to 1 MB, `image/png` or `image/jpeg`). Only public `http(s)` addresses are allowed. | SEC-07 |
 | FR-13.4 | The avatar image is stored byte for byte: a phone photo keeps its EXIF orientation and is shown upright. | FN-15 |
@@ -108,7 +108,7 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 | --- | --- | --- |
 | FR-16.1 | A file up to 2 MB can be attached to a task: `png`, `jpg`, `pdf`, `txt`. The type is checked by content, not only by extension. | SEC-08 |
 | FR-16.2 | The file is stored under a generated name. The original name is used only for display. | SEC-09 |
-| FR-16.3 | Download sends `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. | SEC-08 |
+| FR-16.3 | Download sends `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store` (the CSV export too). | SEC-08 |
 
 ### 3.8. Due dates and statistics
 
@@ -126,7 +126,7 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 | --- | --- | --- |
 | FR-18.1 | The free plan allows no more than 50 tasks. The 51st gets 403 with a clear message. | FN-05 |
 | FR-18.2 | The limit holds for simultaneous requests too. | FN-05 |
-| FR-18.3 | A task change accepts an `If-Match` header with the version. An outdated version is 409, with no silent overwrite. | FN-07 |
+| FR-18.3 | A task change accepts an `If-Match` header with the version. An outdated version is 409, with no silent overwrite. The tag is compared exactly: `"01"` is not version `1` and is refused with 400. | FN-07 |
 
 *Why the product needs it:* the monetization model. *Why the portfolio needs it:* business logic and races — defects no scanner finds, only test design.
 
@@ -137,6 +137,7 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 | FR-19.1 | `POST /api/password-reset` always answers 202, even for an unknown email. | SEC-11 |
 | FR-19.2 | A link with a random single-use token lives 30 minutes. In the training version emails are written to `GET /api/dev/outbox` (development mode only). | SEC-10 |
 | FR-19.3 | A used or expired token is 400. | SEC-10 |
+| FR-19.4 | An account has at most 3 live reset links. Over the limit no e-mail is sent and the answer is still 202; used and expired links are deleted. | — |
 
 ### 3.11. Export
 
@@ -303,7 +304,7 @@ The custom reporter generates `bug-report/bug-report.html` and `results.json` af
 
 | ID | Требование | Дефекты |
 | --- | --- | --- |
-| FR-13.1 | `PATCH /api/me` меняет только `username` и `displayName`. Остальные поля игнорируются. | SEC-04 |
+| FR-13.1 | `PATCH /api/me` меняет только `username` и `displayName`. Остальные поля игнорируются. Имена пользователей, отображаемые имена и имена файлов не принимают управляющие символы (C0, C1) и символы смены направления текста (U+202A–U+202E, U+2066–U+2069, U+061C). | SEC-04 |
 | FR-13.2 | Смена пароля требует текущий пароль и аннулирует остальные сессии. | SEC-10 |
 | FR-13.3 | Аватар загружается по URL: сервер скачивает картинку (до 1 МБ, `image/png` или `image/jpeg`). Разрешены только публичные адреса `http(s)`. | SEC-07 |
 | FR-13.4 | Картинка аватара хранится байт в байт: фото с телефона сохраняет EXIF-ориентацию и показывается вертикально. | FN-15 |
@@ -333,7 +334,7 @@ The custom reporter generates `bug-report/bug-report.html` and `results.json` af
 | --- | --- | --- |
 | FR-16.1 | К задаче можно прикрепить файл до 2 МБ: `png`, `jpg`, `pdf`, `txt`. Тип проверяется по содержимому, а не только по расширению. | SEC-08 |
 | FR-16.2 | Файл хранится под сгенерированным именем. Исходное имя используется только для отображения. | SEC-09 |
-| FR-16.3 | Скачивание отдаёт `Content-Disposition: attachment` и `X-Content-Type-Options: nosniff`. | SEC-08 |
+| FR-16.3 | Скачивание отдаёт `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` и `Cache-Control: private, no-store` (экспорт CSV тоже). | SEC-08 |
 
 ### 3.8. Сроки и статистика
 
@@ -351,7 +352,7 @@ The custom reporter generates `bug-report/bug-report.html` and `results.json` af
 | --- | --- | --- |
 | FR-18.1 | На бесплатном тарифе не больше 50 задач. 51-я получает 403 с понятным сообщением. | FN-05 |
 | FR-18.2 | Лимит соблюдается и при одновременных запросах. | FN-05 |
-| FR-18.3 | Изменение задачи принимает заголовок `If-Match` с версией. Устаревшая версия — 409, без молчаливой перезаписи. | FN-07 |
+| FR-18.3 | Изменение задачи принимает заголовок `If-Match` с версией. Устаревшая версия — 409, без молчаливой перезаписи. Тег сравнивается точно: `"01"` не равно версии `1` и отклоняется с 400. | FN-07 |
 
 *Зачем продукту:* модель монетизации. *Зачем портфолио:* бизнес-логика и гонки — дефекты, которые не находит ни один сканер, только тест-дизайн.
 
@@ -362,6 +363,7 @@ The custom reporter generates `bug-report/bug-report.html` and `results.json` af
 | FR-19.1 | `POST /api/password-reset` всегда отвечает 202, даже для неизвестного email. | SEC-11 |
 | FR-19.2 | Ссылка со случайным одноразовым токеном живёт 30 минут. Письма в учебной версии пишутся в `GET /api/dev/outbox` (только в режиме разработки). | SEC-10 |
 | FR-19.3 | Использованный или просроченный токен — 400. | SEC-10 |
+| FR-19.4 | У аккаунта не больше 3 действующих ссылок сброса. Сверх лимита письмо не отправляется, ответ всё равно 202; использованные и просроченные ссылки удаляются. | — |
 
 ### 3.11. Экспорт
 
