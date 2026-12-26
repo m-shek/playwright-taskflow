@@ -4,11 +4,11 @@
 
 Updated: **2026-12-26**. The December review fixes (PR #12) and coverage/checklists (PR #13) are merged into `main`. The due-date consistency pilot builds on both.
 
-## Due-date consistency pilot (test/due-date-consistency-pilot)
+## Due-date consistency pilot (PR #14, merged)
 
 One new UI/API/reload test covers setting and clearing the due date with a fresh account. Both temporary fake-save/fake-clear mutations were caught by independent API reads; app source restored. [Scope and evidence](docs/due-date-consistency-pilot.md).
 
-Author self-check: typecheck passed; full regular suite **546 passed**, two workers, no retries (1.1 minutes); traceability check passed for 101 requirements and 546 tests. Coverage mode and hunt were not rerun for this test-only pilot.
+Author self-check before the review fixes: typecheck passed; full regular suite **546 passed**, two workers, no retries (1.1 minutes); traceability check passed for 101 requirements and 546 tests. After the fixes from an independent Claude Code review, the pilot test passed three repetitions locally. Linux CI on the final revision `79223af` ran the full suite with code coverage (546 passed, thresholds met) and hunt mode (58 passed).
 
 ## Coverage and checklists (feat/coverage-checklists)
 
@@ -72,11 +72,11 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 Обновлено: **26.12.2026**. Исправления декабрьского ревью (PR #12) и покрытие с чек-листами (PR #13) слиты в `main`. Пилот согласованности срока опирается на оба изменения.
 
-## Пилот согласованности срока (test/due-date-consistency-pilot)
+## Пилот согласованности срока (PR #14, слит)
 
-Один новый UI/API/reload-тест проверяет изменение и очистку срока на отдельном аккаунте. Обе временные мутации — имитация записи и имитация очистки — пойманы независимым чтением API; исходник приложения восстановлен. [Границы и доказательства](docs/due-date-consistency-pilot.md).
+Один новый UI/API/reload-тест проверяет изменение и очистку срока на отдельном аккаунте. Обе временные мутации — имитация записи и имитация очистки — пойманы независимым чтением API; исходник приложения восстановлен. [Границы и доказательства](docs/due-date-consistency-pilot.md#ru).
 
-Самопроверка автором: typecheck пройден; полный обычный набор — **546 прошли**, два worker, без повторов (1,1 минуты); трассировка — 101 требование и 546 тестов. Режимы покрытия кода и hunt в этом пилоте не перезапускались.
+Самопроверка автором до правок по ревью: typecheck пройден; полный обычный набор — **546 прошли**, два worker, без повторов (1,1 минуты); трассировка — 101 требование и 546 тестов. После правок по независимому ревью Claude Code пилотный тест локально прошёл три повтора. Linux CI на итоговой ревизии `79223af` прогнал полный набор с покрытием кода (546 прошли, пороги соблюдены) и режим hunt (58 прошли).
 
 ## Покрытие и чек-листы (feat/coverage-checklists)
 
