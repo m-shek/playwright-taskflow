@@ -2,7 +2,7 @@ import { test, expect } from '../../playwright-utils/fixtures';
 import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 
 test.describe('Tasks API: CRUD', () => {
-  test('creates a task with defaults and normalised tags', async ({ freshUser: { api } }) => {
+  test('creates a task with defaults and normalised tags', { tag: ['@FR-3.1', '@FR-3.3', '@FR-3.5', '@FR-3.6'] }, async ({ freshUser: { api } }) => {
     const title = uniqueTitle();
 
     const response = await api.createTask({ title: `  ${title}  `, tags: [' Work ', 'urgent'] });
@@ -16,7 +16,7 @@ test.describe('Tasks API: CRUD', () => {
     });
   });
 
-  test('lists only open or only done tasks by status', async ({ freshUser: { api } }) => {
+  test('lists only open or only done tasks by status', { tag: '@FR-3.8' }, async ({ freshUser: { api } }) => {
     const open = await api.task({ title: uniqueTitle('Open') });
     const done = await api.task({ title: uniqueTitle('Done') });
     await api.updateTask(done.id, { done: true });
@@ -28,7 +28,7 @@ test.describe('Tasks API: CRUD', () => {
     expect(doneIds).toEqual([done.id]);
   });
 
-  test('updates title and completion state', async ({ freshUser: { api } }) => {
+  test('updates title and completion state', { tag: ['@FR-3.9', '@FR-3.10'] }, async ({ freshUser: { api } }) => {
     const task = await api.task({ title: uniqueTitle() });
     const newTitle = uniqueTitle('Renamed');
 
@@ -41,7 +41,7 @@ test.describe('Tasks API: CRUD', () => {
     expect((await saved.json()).task).toEqual({ ...task, title: newTitle, done: true, version: task.version + 1 });
   });
 
-  test('deletes a task', async ({ freshUser: { api } }) => {
+  test('deletes a task', { tag: '@FR-3.11' }, async ({ freshUser: { api } }) => {
     const task = await api.task({ title: uniqueTitle() });
 
     expect((await api.deleteTask(task.id)).status()).toBe(204);
@@ -49,7 +49,7 @@ test.describe('Tasks API: CRUD', () => {
     expect((await api.getTask(task.id)).status()).toBe(404);
   });
 
-  test('lists newest tasks first, including filtered lists', async ({ freshUser: { api } }) => {
+  test('lists newest tasks first, including filtered lists', { tag: '@FR-3.7' }, async ({ freshUser: { api } }) => {
     const first = await api.task({ title: uniqueTitle('First') });
     const second = await api.task({ title: uniqueTitle('Second') });
     const third = await api.task({ title: uniqueTitle('Third') });
@@ -83,8 +83,11 @@ test.describe('Tasks API: validation', () => {
     { name: 'unknown priority', data: { title: 'x', priority: 'urgent' }, field: 'priority' },
   ];
 
+  const requirementOf = (name: string, field: string) =>
+    name === 'duplicate tags' ? '@FR-3.4' : ({ title: '@FR-3.2', tags: '@FR-3.3', priority: '@FR-3.5' } as Record<string, string>)[field];
+
   for (const { name, data, field } of invalidInputs) {
-    test(`rejects ${name}`, async ({ freshUser: { api } }) => {
+    test(`rejects ${name}`, { tag: requirementOf(name, field) }, async ({ freshUser: { api } }) => {
       const response = await api.createTask(data);
 
       expect(response.status()).toBe(422);
@@ -92,7 +95,7 @@ test.describe('Tasks API: validation', () => {
     });
   }
 
-  test('accepts the boundary values: 100-character title and five tags', async ({
+  test('accepts the boundary values: 100-character title and five tags', { tag: ['@FR-3.2', '@FR-3.3'] }, async ({
     freshUser: { api },
   }) => {
     const response = await api.createTask({
@@ -117,7 +120,7 @@ test.describe('Tasks API: validation', () => {
   });
 });
 
-test.describe('Tasks API: PATCH validation and persistence', () => {
+test.describe('Tasks API: PATCH validation and persistence', { tag: '@FR-3.10' }, () => {
   for (const { name, data, field } of [
     { name: 'empty title', data: { title: '' }, field: 'title' },
     { name: 'whitespace title', data: { title: ' \t ' }, field: 'title' },
@@ -184,7 +187,7 @@ test.describe('Tasks API: PATCH validation and persistence', () => {
 });
 
 test.describe('Tasks API: authentication and access control', () => {
-  test('requires a token for every task endpoint', async ({ anonApi }) => {
+  test('requires a token for every task endpoint', { tag: '@FR-4.1' }, async ({ anonApi }) => {
     const responses = await Promise.all([
       anonApi.listTasks(),
       anonApi.createTask({ title: 'x' }),
@@ -196,7 +199,7 @@ test.describe('Tasks API: authentication and access control', () => {
     expect(responses.map((r) => r.status())).toEqual([401, 401, 401, 401, 401]);
   });
 
-  test('rejects a forged token', async ({ request }) => {
+  test('rejects a forged token', { tag: '@FR-4.1' }, async ({ request }) => {
     const response = await request.get('/api/tasks', {
       headers: { Authorization: `Bearer ${'0'.repeat(48)}` },
     });
@@ -205,7 +208,7 @@ test.describe('Tasks API: authentication and access control', () => {
   });
 
   // IDOR check: user B knows the ID of user A's task.
-  test("hides another user's task as not found for read, update and delete", async ({
+  test("hides another user's task as not found for read, update and delete", { tag: ['@FR-4.2', '@FR-4.3'] }, async ({
     freshUser: owner,
     anonApi: intruder,
   }) => {

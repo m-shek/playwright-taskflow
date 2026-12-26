@@ -198,12 +198,7 @@ Each item is a deliberate limitation of a training product, not a forgotten feat
 
 ## 10. Requirement and test traceability
 
-The table is filled in after the Codex test work. Format:
-
-| Requirement | Test (file › describe › title) | Status |
-| --- | --- | --- |
-| FR-1.2 | `tests/api/users.api.spec.ts` › Users API: registration › username of N characters returns … | Covered |
-| … | … | … |
+The table is generated from the tests: [traceability.md](traceability.md) lists, for every requirement of this specification and of [2.0](requirements-v2.md), the tests that check it. Tests carry requirement tags, so `npx playwright test --grep @FR-1.2` runs the tests of one requirement. CI fails when a requirement has no test and no stated reason.
 
 ## 11. Glossary
 
@@ -416,12 +411,7 @@ TaskFlow — личный трекер задач для специалиста,
 
 ## 10. Трассировка требований и тестов
 
-Таблица заполняется после доработки тестов Codex. Формат:
-
-| Требование | Тест (файл › describe › название) | Статус |
-| --- | --- | --- |
-| FR-1.2 | `tests/api/users.api.spec.ts` › Users API: registration › username of N characters returns … | Покрыто |
-| … | … | … |
+Таблица собирается из тестов: в [traceability.md](traceability.md#ru) для каждого требования этого ТЗ и [ТЗ 2.0](requirements-v2.md#ru) перечислены проверяющие его тесты. У тестов есть теги требований, поэтому `npx playwright test --grep @FR-1.2` запускает тесты одного требования. CI падает, если у требования нет ни теста, ни объяснения.
 
 ## 11. Глоссарий
 

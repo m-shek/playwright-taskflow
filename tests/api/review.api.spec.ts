@@ -56,7 +56,7 @@ test('a pending comment cannot be posted after access is revoked', async ({ fres
   } finally { pending.req.destroy(); }
 });
 
-test('an invisible display name still has a raw length limit', async ({ freshUser: { api } }) => {
+test('an invisible display name still has a raw length limit', { tag: ['@FR-5.2', '@FR-5.3'] }, async ({ freshUser: { api } }) => {
   for (const length of [41, 401]) {
     const response = await api.updateMe({ displayName: '\u200b'.repeat(length) });
     expect(response.status()).toBe(422);

@@ -4,7 +4,7 @@ import { buildUser, uniqueId } from '../../playwright-utils/test-data';
 // FR-13.1: the profile changes only username and displayName.
 // The mass-assignment detector (role field) is tests/bugs/SEC-04.spec.ts.
 
-test.describe('Profile API', () => {
+test.describe('Profile API', { tag: '@FR-13.1' }, () => {
   test('updates the display name and trims it', async ({ freshUser: { api } }) => {
     const response = await api.updateMe({ displayName: '  Marina QA  ' });
 

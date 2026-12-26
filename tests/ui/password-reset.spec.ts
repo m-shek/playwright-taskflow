@@ -4,7 +4,7 @@ import { uniqueId } from '../../playwright-utils/test-data';
 // FR-19: forgotten password, from the login page to logging in with the new password.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('a user resets a forgotten password and logs in with the new one', async ({ page, freshUser: { user, api }, baseURL }) => {
+test('a user resets a forgotten password and logs in with the new one', { tag: '@FR-19.2' }, async ({ page, freshUser: { user, api }, baseURL }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Forgot password?' }).click();
   await page.getByLabel('Email').fill(user.email);
@@ -26,7 +26,7 @@ test('a user resets a forgotten password and logs in with the new one', async ({
   await expect(page).toHaveURL(/\/tasks\.html$/);
 });
 
-test('an unknown e-mail gets the same message as a registered one', async ({ page }) => {
+test('an unknown e-mail gets the same message as a registered one', { tag: '@FR-19.1' }, async ({ page }) => {
   await page.goto('/forgot.html');
   await page.getByLabel('Email').fill(`nobody-${uniqueId()}@example.test`);
   await page.getByRole('button', { name: 'Send reset link' }).click();
@@ -35,7 +35,7 @@ test('an unknown e-mail gets the same message as a registered one', async ({ pag
   await expect(page.getByRole('alert')).toBeHidden();
 });
 
-test('a used link shows an error instead of changing the password again', async ({ page, freshUser: { user, api } }) => {
+test('a used link shows an error instead of changing the password again', { tag: '@FR-19.3' }, async ({ page, freshUser: { user, api } }) => {
   await api.resetToken(user.email);
   const [mail] = await api.outbox(user.email);
   await page.goto(mail.link);

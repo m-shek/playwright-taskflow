@@ -10,7 +10,7 @@ import { uniqueTitle } from '../../playwright-utils/test-data';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const OTHER_SITE = 'http://evil.example';
 
-test.describe('Server errors (FR-22.3)', () => {
+test.describe('Server errors (FR-22.3)', { tag: '@NFR-4' }, () => {
   test('a 500 says only "Internal server error" and gives an id, a new one each time', async ({ request }) => {
     const first = await request.get('/api/dev/fail');
     const second = await request.get('/api/dev/fail');

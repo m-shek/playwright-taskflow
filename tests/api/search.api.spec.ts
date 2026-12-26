@@ -4,7 +4,7 @@ import { uniqueId, uniqueTitle } from '../../playwright-utils/test-data';
 // FR-11: search, sorting and pagination. Planted-defect detectors for the same
 // features live in tests/bugs (SEC-01, SEC-19, FN-01, FN-02, FN-10).
 
-test.describe('Tasks API: list parameters', () => {
+test.describe('Tasks API: list parameters', { tag: ['@FR-11.2', '@FR-11.3'] }, () => {
   test('an empty account gets one empty page with defaults', async ({ freshUser: { api } }) => {
     expect(await api.taskPage()).toEqual({ tasks: [], total: 0, page: 1, pageSize: 20, pages: 1 });
   });
@@ -45,7 +45,7 @@ test.describe('Tasks API: list parameters', () => {
   });
 });
 
-test.describe('Tasks API: search', () => {
+test.describe('Tasks API: search', { tag: '@FR-11.1' }, () => {
   test('combines the search text with the status filter', async ({ freshUser: { api } }) => {
     const word = `alpha${uniqueId()}`;
     const open = await api.task({ title: `${word} open` });
@@ -59,7 +59,7 @@ test.describe('Tasks API: search', () => {
     expect(result.total).toBe(1);
   });
 
-  test('treats % and _ as ordinary characters', async ({ freshUser: { api } }) => {
+  test('treats % and _ as ordinary characters', { tag: '@FR-10.3' }, async ({ freshUser: { api } }) => {
     const percent = await api.task({ title: `100% done ${uniqueId()}` });
     await api.task({ title: `100x done ${uniqueId()}` });
     const underscore = await api.task({ title: `snake_case ${uniqueId()}` });

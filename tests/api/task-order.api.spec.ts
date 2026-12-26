@@ -5,7 +5,7 @@ import { test, expect } from '../../playwright-utils/fixtures';
 import { ApiClient } from '../../playwright-utils/api-client';
 import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 
-test('newest task comes first even when creation timestamps tie', async ({ playwright }) => {
+test('newest task comes first even when creation timestamps tie', { tag: '@FR-3.7' }, async ({ playwright }) => {
   // Only this child server has a fixed timestamp. Port 0 and IPC readiness keep
   // the test independent of parallel workers and avoid timing-based sleeps.
   const preload = `

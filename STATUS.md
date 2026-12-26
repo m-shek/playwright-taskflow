@@ -2,7 +2,18 @@
 
 # TaskFlow — status and next steps
 
-Updated: **2026-12-26**. Branch: `fix/review-2026-12` (not merged yet).
+Updated: **2026-12-26**. Branches: `fix/review-2026-12` (PR #12) and, on top of it, `feat/coverage-checklists`. Neither is merged yet.
+
+## Coverage and checklists (feat/coverage-checklists)
+
+| Area | Change |
+| --- | --- |
+| Requirements | Requirement tags on the tests; [docs/traceability.md](docs/traceability.md) is generated: 95 of 101 requirements automated, 6 checked by review or CI with the reason; CI check |
+| Code | `npm run test:coverage`: V8 coverage of the server and the pages, reports published with the test report, thresholds in CI |
+| Tests | 13 new: 7 edge cases found by the coverage report, 6 UI tests for UI-1/UI-10 and FR-2.6; 545 in total |
+| Checklists | [docs/checklists](docs/checklists/README.md): smoke, regression linked to tests, new defect, test design; PR template |
+
+Checks: typecheck; 545 passed with and without coverage (server lines 90%, branches 85%; pages lines 83%, branches 69%, V8 numbers); every new test fails on a deliberately broken app; traceability check passes.
 
 ## Review of 2026-12
 
@@ -40,10 +51,11 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 ## Next priorities
 
-1. Review and merge `fix/review-2026-12`.
-2. Decide on the open items in [docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12), especially the draft typed in the first moment.
-3. Assess the planned SEC-18 and FN-11: implement with deterministic detectors, or document why they are deferred.
-4. Specify kanban F-01 as the next feature; implementation begins after the requirements are agreed.
+1. Review and merge `fix/review-2026-12`, then `feat/coverage-checklists`.
+2. Raise the coverage thresholds as tests grow; the weakest spots are the task page branches and `app/files.js`.
+3. Decide on the open items in [docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12), especially the draft typed in the first moment.
+4. Assess the planned SEC-18 and FN-11: implement with deterministic detectors, or document why they are deferred.
+5. Specify kanban F-01 as the next feature; implementation begins after the requirements are agreed.
 
 ---
 
@@ -52,7 +64,18 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 # TaskFlow — состояние и следующие шаги
 
-Обновлено: **26.12.2026**. Ветка: `fix/review-2026-12` (ещё не слита).
+Обновлено: **26.12.2026**. Ветки: `fix/review-2026-12` (PR #12) и поверх неё `feat/coverage-checklists`. Обе ещё не слиты.
+
+## Покрытие и чек-листы (feat/coverage-checklists)
+
+| Область | Изменение |
+| --- | --- |
+| Требования | Теги требований у тестов; [docs/traceability.md](docs/traceability.md#ru) собирается скриптом: 95 из 101 требования автоматизированы, 6 проверяются ревью или CI с объяснением; проверка в CI |
+| Код | `npm run test:coverage`: замер V8 для сервера и страниц, отчёты публикуются вместе с отчётом тестов, пороги в CI |
+| Тесты | 13 новых: 7 граничных случаев по отчёту покрытия, 6 UI-тестов на UI-1/UI-10 и FR-2.6; всего 545 |
+| Чек-листы | [docs/checklists](docs/checklists/README.md#ru): smoke, регрессия со ссылками на тесты, новый дефект, тест-дизайн; шаблон PR |
+
+Проверки: typecheck; 545 прошли с замером и без (сервер: строки 90%, ветвления 85%; страницы: строки 83%, ветвления 69%, по V8); каждый новый тест падает на намеренно сломанном приложении; проверка трассировки проходит.
 
 ## Ревью 12.2026
 
@@ -90,7 +113,8 @@ Codex проверил приложение, MCP-сервер и CI; Claude пр
 
 ## Следующие приоритеты
 
-1. Проверить и слить `fix/review-2026-12`.
-2. Решить по открытым пунктам в [docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026), прежде всего по черновику, набранному в первый момент.
-3. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса.
-4. Описать канбан F-01 как следующую функцию; реализация — после согласования требований.
+1. Проверить и слить `fix/review-2026-12`, затем `feat/coverage-checklists`.
+2. Поднимать пороги покрытия по мере роста тестов; слабее всего покрыты ветвления страницы задачи и `app/files.js`.
+3. Решить по открытым пунктам в [docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026), прежде всего по черновику, набранному в первый момент.
+4. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса.
+5. Описать канбан F-01 как следующую функцию; реализация — после согласования требований.

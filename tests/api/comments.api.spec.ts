@@ -5,7 +5,7 @@ import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
 // FR-15: comments on tasks. The stored-XSS detector is tests/bugs/SEC-05a.
 
 test.describe('Comments API', () => {
-  test('everyone with access comments; the list is oldest first with authors', async ({ freshUser: owner, request }) => {
+  test('everyone with access comments; the list is oldest first with authors', { tag: '@FR-15.1' }, async ({ freshUser: owner, request }) => {
     const viewerUser = buildUser();
     const viewer = new ApiClient(request);
     await viewer.signUp(viewerUser);
@@ -24,7 +24,7 @@ test.describe('Comments API', () => {
     expect((await (await viewer.comments(task.id)).json()).comments).toEqual(comments);
   });
 
-  test('a stranger can neither read nor write comments', async ({ freshUser: owner, anonApi: stranger }) => {
+  test('a stranger can neither read nor write comments', { tag: '@FR-15.1' }, async ({ freshUser: owner, anonApi: stranger }) => {
     const task = await owner.api.task({ title: uniqueTitle() });
     await owner.api.addComment(task.id, 'Private note');
     await stranger.signUp(buildUser());
@@ -40,7 +40,7 @@ test.describe('Comments API', () => {
     ['1000 characters', 'c'.repeat(1000), 201],
     ['1001 characters', 'c'.repeat(1001), 422],
   ] as const) {
-    test(`a comment that is ${name} returns ${status}`, async ({ freshUser: { api } }) => {
+    test(`a comment that is ${name} returns ${status}`, { tag: '@FR-15.1' }, async ({ freshUser: { api } }) => {
       const task = await api.task({ title: uniqueTitle() });
 
       const response = await api.addComment(task.id, body);
@@ -50,7 +50,7 @@ test.describe('Comments API', () => {
     });
   }
 
-  test('the author and the task owner may delete a comment, a viewer may not', async ({ freshUser: owner, request }) => {
+  test('the author and the task owner may delete a comment, a viewer may not', { tag: '@FR-15.3' }, async ({ freshUser: owner, request }) => {
     const viewerUser = buildUser();
     const viewer = new ApiClient(request);
     await viewer.signUp(viewerUser);

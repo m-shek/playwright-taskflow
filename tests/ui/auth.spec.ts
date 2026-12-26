@@ -5,7 +5,7 @@ import { buildUser } from '../../playwright-utils/test-data';
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('Registration', () => {
-  test('new user registers and lands on an empty task list', async ({ page }) => {
+  test('new user registers and lands on an empty task list', { tag: ['@FR-1.6', '@UI-5'] }, async ({ page }) => {
     const user = buildUser();
 
     await page.goto('/');
@@ -20,7 +20,7 @@ test.describe('Registration', () => {
     await expect(page.getByText('No tasks yet')).toBeVisible();
   });
 
-  test('shows the server validation message for a short username', async ({ page }) => {
+  test('shows the server validation message for a short username', { tag: ['@UI-2', '@UI-4'] }, async ({ page }) => {
     await page.goto('/register.html');
     await page.getByLabel('Username').fill('ab');
     await page.getByLabel('Email').fill(buildUser().email);
@@ -31,7 +31,7 @@ test.describe('Registration', () => {
     await expect(page).toHaveURL(/\/register\.html$/);
   });
 
-  test('rejects an email that is already registered', async ({ page, anonApi }) => {
+  test('rejects an email that is already registered', { tag: ['@FR-1.5', '@UI-4'] }, async ({ page, anonApi }) => {
     const existing = buildUser();
     await anonApi.register(existing);
 
@@ -46,7 +46,7 @@ test.describe('Registration', () => {
 });
 
 test.describe('Login and logout', () => {
-  test('registered user logs in and logs out', async ({ page, anonApi }) => {
+  test('registered user logs in and logs out', { tag: ['@FR-2.1', '@FR-2.4'] }, async ({ page, anonApi }) => {
     const user = buildUser();
     await anonApi.register(user);
 
@@ -63,7 +63,7 @@ test.describe('Login and logout', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test('wrong password shows an error and keeps the user on the login page', async ({
+  test('wrong password shows an error and keeps the user on the login page', { tag: ['@FR-2.2', '@UI-2'] }, async ({
     page,
     anonApi,
   }) => {
@@ -79,7 +79,7 @@ test.describe('Login and logout', () => {
     await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
   });
 
-  test('signed-out visitor is redirected from the task list to login', async ({ page }) => {
+  test('signed-out visitor is redirected from the task list to login', { tag: '@FR-2.5' }, async ({ page }) => {
     await page.goto('/tasks.html');
 
     await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();

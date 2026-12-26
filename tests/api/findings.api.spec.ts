@@ -4,7 +4,7 @@ import { buildUser, uniqueId, uniqueTitle } from '../../playwright-utils/test-da
 // Real defects found by probing the app with bug classes from the Gemini list.
 // Reports: docs/findings/R-01.md, R-02.md.
 
-test.describe('[R-01] invisible text is treated as empty', () => {
+test.describe('[R-01] invisible text is treated as empty', { tag: '@FR-5.3' }, () => {
   const invisible = ['​', '​ ', '⁠﻿', '‍‌'];
 
   for (const text of invisible) {
@@ -49,7 +49,7 @@ test.describe('[R-01] invisible text is treated as empty', () => {
   });
 });
 
-test.describe('[R-02] length limits count visible characters', () => {
+test.describe('[R-02] length limits count visible characters', { tag: '@FR-5.1' }, () => {
   test('a title of 100 emoji is accepted, 101 is rejected', async ({ freshUser: { api } }) => {
     // Each emoji is two UTF-16 code units: 60 emoji used to be rejected as "too long".
     expect((await api.createTask({ title: '😀'.repeat(100) })).status()).toBe(201);
@@ -70,7 +70,7 @@ test.describe('[R-02] length limits count visible characters', () => {
     expect((await api.createTask({ title: uniqueTitle(), tags: [tag + 'x'] })).status()).toBe(422);
   });
 
-  test('one character stacked with thousands of combining marks is still rejected', async ({ freshUser: { api } }) => {
+  test('one character stacked with thousands of combining marks is still rejected', { tag: '@FR-5.2' }, async ({ freshUser: { api } }) => {
     // Counting visible characters must not open a hole: "Zalgo" text is one grapheme but kilobytes long.
     const response = await api.createTask({ title: 'Z' + '̶'.repeat(2000) });
 

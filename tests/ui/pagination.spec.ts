@@ -3,7 +3,7 @@ import { uniqueTitle } from '../../playwright-utils/test-data';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('the task list pages through more than 20 tasks with Previous and Next', async ({
+test('the task list pages through more than 20 tasks with Previous and Next', { tag: '@FR-11.3' }, async ({
   page,
   freshUser: { api },
   signIn,
