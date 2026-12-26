@@ -1,4 +1,6 @@
-# Due-date consistency pilot / Пилот согласованности срока
+**English** · [Русский](#ru)
+
+# Due-date consistency pilot
 
 ## What the pilot checks
 
@@ -35,7 +37,9 @@ Validation on Windows, 26 December 2026 (author self-check):
 - `npm run traceability:check` — 101 requirements, 546 tests; passed.
 - Two temporary mutations — both caught by the intended independent API assertions.
 
-The coverage-instrumented run, hunt mode, Firefox/WebKit and an independent review were not part of this pilot.
+The coverage-instrumented run, hunt mode, Firefox/WebKit and an independent review were not part of the initial pilot.
+
+Before merge, an independent Claude Code review identified an assertion that could pass while the reloaded input was still initially empty. The test now waits for the loaded `No due date` text before checking that input, explicitly verifies the Overdue transition, and checks decorative date markers within the task row. After these changes, the pilot passed three repetitions with two workers and no retries (plus setup), and both controlled mutations were caught again. The status of the merged prerequisites and the full Russian documentation were corrected as well. The PR's Linux CI validates the final revision separately.
 
 These are controlled defects to validate the test, not newly discovered application bugs. Two caught mutations demonstrate sensitivity to these two faults, not comprehensive fault detection. JSON reports and traces are retained locally; they are not part of this repository.
 
@@ -47,8 +51,58 @@ npx playwright test tests/ui/planning.spec.ts --project=ui --grep "due date chan
 
 Use a dedicated `PORT` and `STAND_PORT` when another local stand might be running. The pilot used separate ports. Do not run simultaneous suites against the same artifact directory.
 
-## По-русски
+---
 
-Пробел был не в отсутствии тестов API или отметки «просрочено», а в связке: форма → независимое чтение API → перезагрузка. Один новый тест проверяет изменение срока и его очистку, сохранение остальных полей и итоговую строку списка. Требования: FR-17.1 и часть FR-17.5 для владельца; права редактора и сохранение после перезапуска сервера этим пилотом не проверяются.
+<a id="ru"></a>
+[English](#due-date-consistency-pilot) · **Русский**
 
-Проверка чувствительности: форма дважды получала временно сломанную реализацию — сначала имитировала запись нового срока, затем отдельно имитировала очистку. В обоих случаях интерфейс показывал успех, но тест упал на сравнении сохранённых данных API. Обе мутации пойманы; исходник страницы восстановлен побайтно. Это подтверждение полезности теста на двух контролируемых ошибках, не находка двух реальных дефектов.
+# Пилот согласованности срока
+
+## Что проверяется
+
+API-тесты срока покрывают запись и очистку `due`; детектор FN-20 проверяет немедленное изменение отметки Overdue. Ни один из них не проверял полный путь владельца через форму, независимое чтение API и перезагрузку — отдельно для записи и очистки.
+
+Новый тест в [planning.spec.ts](../tests/ui/planning.spec.ts), `due date changes and clearing survive API reads and page reloads`, закрывает этот конкретный пробел. Он покрывает FR-17.1 и часть FR-17.5 для владельца; права редактора и сохранение после перезапуска БД не входят в его охват.
+
+| Шаг | Независимый ожидаемый результат |
+| --- | --- |
+| Создать задачу через API | Отдельный аккаунт; известные заголовок, теги, приоритет и прошлый срок |
+| Открыть ссылку задачи и сохранить будущий срок через UI | Точная дата в UI; GET по ID подтверждает её; прочие поля не изменились |
+| Перезагрузить страницу задачи | Сохранённая дата остаётся в поле и строке срока |
+| Очистить срок через UI | UI показывает `No due date`; GET возвращает `due: null`; прочие поля не изменились |
+| Перезагрузить и вернуться к списку | Пустое поле; у задачи нет даты и отметки Overdue |
+
+API-проверка читает задачу заново вместо доверия ответу PATCH. Используются отдельный аккаунт, уникальные данные, смысловые локаторы, без фиксированных задержек. Тест не зависит от других тестов и общих счётчиков списка.
+
+## Проверка чувствительности — 26 декабря 2026
+
+Две временные мутации обработчика сохранения страницы задачи проверены по отдельности, без повторов:
+
+| Мутация | Почему одного UI недостаточно | Наблюдавшееся падение |
+| --- | --- | --- |
+| Вернуть правдоподобную изменённую задачу без запроса сохранения | Будущая дата успешно отображается | Независимый GET возвращает `2000-01-01` вместо `2099-12-31` |
+| Обычные даты сохранять, а очистку имитировать локально | UI показывает `No due date` | Независимый GET возвращает `2099-12-31` вместо `null` |
+
+Обе мутации пойманы соответствующими `toMatchObject` по независимо прочитанной задаче. В каждом запуске ровно одно неожиданное падение — в пилотном тесте; setup прошёл. Исходник страницы восстановлен побайтно после каждой мутации. В итоговом diff код приложения не изменён.
+
+Проверки на Windows, 26 декабря 2026 (самопроверка автором):
+
+- `npm run typecheck` — успешно.
+- Пилот с trace и без повторов — успешно (один тест и setup).
+- Полный обычный набор, `--workers=2 --retries=0 --fail-on-flaky-tests` — 546 прошли за 1,1 минуты.
+- `npm run traceability:check` — 101 требование, 546 тестов; успешно.
+- Две временные мутации — обе пойманы нужными API-проверками.
+
+Режим покрытия кода, hunt, Firefox/WebKit и независимое ревью не входили в этот первоначальный пилот.
+
+Перед слиянием независимое ревью Claude Code обнаружило проверку, которая могла пройти, пока поле после перезагрузки ещё изначально пусто. Теперь тест сначала ждёт загруженный текст `No due date`, затем проверяет поле; явно проверяет изменение Overdue и отсутствие декоративных меток даты внутри нужной строки. После правок пилот прошёл три повтора с двумя worker без retries (плюс setup), а обе контролируемые мутации снова пойманы. Также исправлены статус слитых предыдущих PR и полный русский перевод документации. Окончательную ревизию отдельно проверяет Linux CI этого PR.
+
+Это контролируемые дефекты для проверки теста, не новые найденные ошибки приложения. Две пойманные мутации доказывают чувствительность к этим двум нарушениям, а не ко всем возможным ошибкам. JSON-отчёты и trace сохранены локально и в репозиторий не входят.
+
+Команда запуска пилота:
+
+```sh
+npx playwright test tests/ui/planning.spec.ts --project=ui --grep "due date changes and clearing" --workers=1 --retries=0 --trace=on
+```
+
+Если рядом может работать другой локальный стенд, задать отдельные `PORT` и `STAND_PORT`. В пилоте использовались отдельные порты. Не запускать параллельные наборы с одной папкой артефактов.

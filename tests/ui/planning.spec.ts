@@ -20,11 +20,13 @@ test('due date changes and clearing survive API reads and page reloads', {
   const due = page.getByTestId('task-due');
   const dateInput = page.getByLabel('Due date', { exact: true });
   await expect(dateInput).toHaveValue('2000-01-01');
+  await expect(due).toContainText('Overdue');
 
   await dateInput.fill('2099-12-31');
   await page.getByRole('button', { name: 'Save date', exact: true }).click();
 
   await expect(due).toHaveText('Due 2099-12-31');
+  await expect(due).not.toContainText('Overdue');
   // Read independently of the PATCH response: a plausible UI update is not proof of storage.
   const saved = await api.getTask(task.id);
   expect(saved.status()).toBe(200);
@@ -55,13 +57,14 @@ test('due date changes and clearing survive API reads and page reloads', {
     due: null,
   });
   await page.reload();
-  await expect(dateInput).toHaveValue('');
+  // The input starts empty: wait for loaded task data before checking it stays empty.
   await expect(due).toHaveText('No due date');
+  await expect(dateInput).toHaveValue('');
   await page.getByRole('link', { name: 'Back to my tasks', exact: true }).click();
   const row = page.getByTestId('task-item').filter({ hasText: task.title });
   await expect(row).toBeVisible();
-  await expect(row).not.toContainText('Due');
-  await expect(row).not.toContainText('Overdue');
+  await expect(row.locator('.due')).toHaveCount(0);
+  await expect(row.locator('.overdue')).toHaveCount(0);
 });
 
 test('a task created with a due date shows it, and a past date is marked overdue', async ({ page, freshUser: { api }, signIn }) => {
