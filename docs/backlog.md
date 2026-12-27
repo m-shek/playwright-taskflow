@@ -32,7 +32,7 @@ Candidate IDs are not executable `BUGS` values. The former FN-12…FN-17 candida
 
 | ID | Feature | Which bugs it hosts | Why it is interesting for the portfolio | Size | Gemini | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| F-01 | Kanban board: columns, drag and drop, positions, WIP limit | A card lost on a network drop, duplicates on fast dragging, position collisions between two users, bypassing WIP through a menu, deleting a column with cards | The most visual Playwright demo: `dragTo`, two browsers at once, network interception | Large (a separate stage) | 1–14 | candidate |
+| F-01 | Kanban board: columns, drag and drop, positions, WIP limit | A card lost on a network drop, duplicates on fast dragging, position collisions between two users, bypassing WIP through a menu, deleting a column with cards | The most visual Playwright demo: `dragTo`, two browsers at once, network interception | Large (a separate stage) | 1–14 | requirements drafted: [requirements-v3.md](requirements-v3.md) |
 | F-02 | Subtasks | A "task is its own subtask" cycle, orphaned subtasks when the parent is deleted | Graph logic entirely in the API | Medium | 22 | candidate |
 | F-03 | Recurring tasks | 29 February in a non-leap year, duplicate occurrences, a shift on a time zone change | `page.clock` fast-forwards years | Medium | 40, 42 | candidate |
 | F-04 | Assignees and a "My tasks" filter | Assigning a stranger (IDEA-SEC-22), the filter misses tasks where the user is the assignee, not the author | BOLA and filter logic | Medium | 32, 49 | idea |
@@ -106,7 +106,7 @@ All three items were closed on 2026-12-27 (see [DECISIONS.md](../DECISIONS.md)):
 
 | ID | Функция | Какие ошибки она принимает | Чем интересна для портфолио | Объём | Gemini | Статус |
 | --- | --- | --- | --- | --- | --- | --- |
-| F-01 | Канбан-доска: колонки, перетаскивание, позиции, лимит WIP | Потеря карточки при обрыве сети, дубли при быстром перетаскивании, коллизии позиций у двух пользователей, обход WIP через меню, удаление колонки с карточками | Самая наглядная демонстрация Playwright: `dragTo`, два браузера одновременно, подмена сети | Большой (отдельный этап) | 1–14 | кандидат |
+| F-01 | Канбан-доска: колонки, перетаскивание, позиции, лимит WIP | Потеря карточки при обрыве сети, дубли при быстром перетаскивании, коллизии позиций у двух пользователей, обход WIP через меню, удаление колонки с карточками | Самая наглядная демонстрация Playwright: `dragTo`, два браузера одновременно, подмена сети | Большой (отдельный этап) | 1–14 | требования в черновике: [requirements-v3.md](requirements-v3.md#ru) |
 | F-02 | Подзадачи | Цикл «задача — подзадача самой себя», осиротевшие подзадачи при удалении родителя | Логика графов полностью в API | Средний | 22 | кандидат |
 | F-03 | Повторяющиеся задачи | 29 февраля в невисокосный год, дубли повторов, сдвиг при смене часового пояса | `page.clock` перематывает годы | Средний | 40, 42 | кандидат |
 | F-04 | Исполнители и фильтр «Мои задачи» | Назначение постороннего (IDEA-SEC-22), фильтр не видит задачи, где пользователь исполнитель, а не автор | BOLA и логика фильтров | Средний | 32, 49 | идея |
