@@ -82,6 +82,7 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 | FR-13.2 | Changing the password requires the current password and invalidates the other sessions. | SEC-10 |
 | FR-13.3 | The avatar is loaded by URL: the server downloads the image (up to 1 MB, `image/png` or `image/jpeg`). Only public `http(s)` addresses are allowed. | SEC-07 |
 | FR-13.4 | The avatar image is stored byte for byte: a phone photo keeps its EXIF orientation and is shown upright. | FN-15 |
+| FR-13.5 | At most two avatar host lookups run at once; a lookup keeps its place until the name server answers, even after the request has given up. Other requests wait within their 5-second budget; one that gets no place in time, or finds 20 already waiting, gets 503 with `Retry-After: 5`. | — |
 
 ### 3.5. Sharing tasks
 
@@ -164,6 +165,7 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 | FR-22.2 | Passwords and tokens are never written to the log. | SEC-14 |
 | FR-22.3 | 500 errors do not disclose the stack trace, SQL or file paths. | SEC-15 |
 | FR-22.4 | The server sends `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy` headers; CORS is allowed only for its own domain. | SEC-16 |
+| FR-22.5 | The security log keeps events for 90 days and at most 100 000 rows (`AUDIT_MAX_ROWS`); older rows, and the oldest beyond the cap, are deleted. Age is checked on a write, at most once an hour. | — |
 
 ### 3.14. Deprecated API version
 
@@ -178,7 +180,7 @@ Every feature is useful to the product on its own. The "Defects" column shows wh
 | UI-10 | All new forms meet UI-1…UI-5 from specification 1.0. | FN-08 |
 | UI-11 | Modal dialogs (sharing, attachments) trap focus and close on `Esc`. | FN-08 |
 | UI-12 | The UI is usable at 375 px wide without horizontal scrolling. | FN-09 |
-| UI-13 | An unfinished new task is kept if you leave the page and come back with "Back". The draft belongs to one sign-in token: after sign-out or another user's sign-in (in this or another tab, including on return with "Back") it is not shown, and the tab with the old page reloads. A new sign-in, even of the same user, starts with an empty form. The form is submitted only with the token the page was opened for. | FN-12 |
+| UI-13 | An unfinished new task is kept if you leave the page and come back with "Back". The draft belongs to one sign-in token: after sign-out or another user's sign-in (in this or another tab, including on return with "Back") it is not shown, and the tab with the old page reloads. A new sign-in, even of the same user, starts with an empty form. The form is submitted only with the token the page was opened for. Text typed from the first moment, before the page script has loaded, is kept too. | FN-12 |
 | UI-14 | A long title in the tab title is cut to 30 visible characters with "…"; emoji and accented letters are not cut apart. | FN-19 |
 
 ## 4. Defect testing requirements
@@ -308,6 +310,7 @@ The custom reporter generates `bug-report/bug-report.html` and `results.json` af
 | FR-13.2 | Смена пароля требует текущий пароль и аннулирует остальные сессии. | SEC-10 |
 | FR-13.3 | Аватар загружается по URL: сервер скачивает картинку (до 1 МБ, `image/png` или `image/jpeg`). Разрешены только публичные адреса `http(s)`. | SEC-07 |
 | FR-13.4 | Картинка аватара хранится байт в байт: фото с телефона сохраняет EXIF-ориентацию и показывается вертикально. | FN-15 |
+| FR-13.5 | Одновременно выполняются не больше двух поисков адреса для аватара; поиск занимает место, пока DNS-сервер не ответит, даже если запрос уже прекращён. Остальные запросы ждут в пределах своих 5 секунд; запрос, не получивший места вовремя или заставший 20 ожидающих, получает 503 с `Retry-After: 5`. | — |
 
 ### 3.5. Совместный доступ к задачам
 
@@ -390,6 +393,7 @@ The custom reporter generates `bug-report/bug-report.html` and `results.json` af
 | FR-22.2 | В журнал никогда не пишутся пароли и токены. | SEC-14 |
 | FR-22.3 | Ошибки 500 не раскрывают стек, SQL и пути к файлам. | SEC-15 |
 | FR-22.4 | Сервер отдаёт заголовки `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy`; CORS разрешён только для своего домена. | SEC-16 |
+| FR-22.5 | Журнал безопасности хранит события 90 дней и не больше 100 000 строк (`AUDIT_MAX_ROWS`); более старые строки и самые старые сверх предела удаляются. Возраст проверяется при записи, не чаще раза в час. | — |
 
 ### 3.14. Устаревшая версия API
 
@@ -404,7 +408,7 @@ The custom reporter generates `bug-report/bug-report.html` and `results.json` af
 | UI-10 | Все новые формы соответствуют UI-1…UI-5 из ТЗ 1.0. | FN-08 |
 | UI-11 | Модальные окна (доступ, вложения) удерживают фокус и закрываются по `Esc`. | FN-08 |
 | UI-12 | Интерфейс пригоден для ширины 375 px без горизонтальной прокрутки. | FN-09 |
-| UI-13 | Недописанная новая задача сохраняется, если уйти со страницы и вернуться кнопкой «Назад». Черновик принадлежит одному токену входа: после выхода или входа другого пользователя (в этой или другой вкладке, в том числе при возврате «Назад») он не показывается, а вкладка со старой страницей перезагружается. Новый вход, даже того же пользователя, начинается с пустой формы. Форма отправляется только с токеном, для которого открыта страница. | FN-12 |
+| UI-13 | Недописанная новая задача сохраняется, если уйти со страницы и вернуться кнопкой «Назад». Черновик принадлежит одному токену входа: после выхода или входа другого пользователя (в этой или другой вкладке, в том числе при возврате «Назад») он не показывается, а вкладка со старой страницей перезагружается. Новый вход, даже того же пользователя, начинается с пустой формы. Форма отправляется только с токеном, для которого открыта страница. Текст, набранный с первого момента, ещё до загрузки скрипта страницы, тоже сохраняется. | FN-12 |
 | UI-14 | Длинное название в заголовке вкладки обрезается до 30 видимых символов с «…»; эмодзи и буквы с акцентом не разрезаются. | FN-19 |
 
 ## 4. Требования к тестированию дефектов

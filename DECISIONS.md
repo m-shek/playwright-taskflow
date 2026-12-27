@@ -1,5 +1,12 @@
 **English** · [Русский](#ru)
 
+# Backlog after the December review — 2026-12-27
+
+- **Avatar lookups are limited because they share a thread pool.** `dns.lookup` runs on libuv's four threads, which also serve scrypt and file access, and a lookup that outlives the 5-second request budget keeps its thread. Two lookups at most run at once; a slot is freed only when the lookup itself ends. Others wait in a queue of 20 within their own budget, so parallel tests and ordinary bursts are not refused; a request that gets no slot answers 503 with `Retry-After: 5` (FR-13.5). The limit is global, not per user: what it protects (sign-ins, uploads) is global too.
+- **Slow DNS is simulated outside the app.** A private server is started with `NODE_OPTIONS=--import=playwright-utils/slow-dns.mjs`, which delays names ending in `.slow.test`. The app has no test hook; the shared server is never slowed down.
+- **Security log: 90 days and 100 000 rows, as the owner chose.** The cap trims by row number on every write (a primary-key range); age is checked at most once an hour. `AUDIT_MAX_ROWS` changes the cap for a deployment and lets a test use a small one. Timestamps now come from `Date.now()`, so a test can move the server clock.
+- **The draft is saved from `page-token.js`.** The blocking head script listens for edits on the document, so text typed before the page module loads is kept. Its owner mark had to be synchronous: SHA-256 through Web Crypto is asynchronous, so it is replaced by 64-bit FNV-1a. The mark only keeps one session's draft from another session in the same tab; it is not a secret, and 64 bits cannot give back a token. A side effect: drafts now also work where Web Crypto is missing (plain HTTP on another host).
+
 # Planned defects — 2026-12-27
 
 - **FN-11 fixed in the secure app first.** The detector, written before the switch, failed on the secure build: there was no double-submit guard at all. The fix is on the client (ignore a submit while one is in flight, disable the button), recorded as FR-3.14. A server-side idempotency key would also stop duplicates from other clients; it is left out because the API has no such client today.
@@ -53,6 +60,13 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 
 <a id="ru"></a>
 [English](#quality-decisions--2026-12-26) · **Русский**
+
+# Бэклог после декабрьского ревью — 27.12.2026
+
+- **Поиск адресов для аватаров ограничен, потому что делит пул потоков.** `dns.lookup` выполняется в четырёх потоках libuv, которые обслуживают и scrypt, и работу с файлами, а поиск, переживший 5 секунд запроса, держит свой поток. Одновременно идут не больше двух поисков; место освобождается только по окончании самого поиска. Остальные ждут в очереди из 20 в пределах своего времени, поэтому параллельные тесты и обычные всплески не отклоняются; запрос без места получает 503 с `Retry-After: 5` (FR-13.5). Предел общий, а не на пользователя: то, что он защищает (входы, загрузки), тоже общее.
+- **Медленный DNS имитируется вне приложения.** Отдельный сервер запускается с `NODE_OPTIONS=--import=playwright-utils/slow-dns.mjs`, который задерживает имена на `.slow.test`. В приложении нет тестового крючка; общий сервер не замедляется.
+- **Журнал безопасности: 90 дней и 100 000 строк, как решил владелец.** Предел обрезает по номеру строки при каждой записи (диапазон первичного ключа); возраст проверяется не чаще раза в час. `AUDIT_MAX_ROWS` меняет предел для установки и позволяет тесту взять маленький. Время записи теперь берётся из `Date.now()`, поэтому тест может сдвигать часы сервера.
+- **Черновик сохраняет `page-token.js`.** Блокирующий скрипт в `<head>` слушает правки на документе, поэтому текст, набранный до загрузки модуля страницы, сохраняется. Отметка владельца должна была стать синхронной: SHA-256 через Web Crypto асинхронен, поэтому он заменён на 64-битный FNV-1a. Отметка лишь не даёт черновику одной сессии попасть в другую в той же вкладке; это не секрет, и 64 бита не позволяют восстановить токен. Побочный эффект: черновики работают и там, где Web Crypto нет (обычный HTTP на другом хосте).
 
 # Запланированные дефекты — 27.12.2026
 

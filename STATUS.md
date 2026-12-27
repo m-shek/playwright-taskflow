@@ -2,7 +2,19 @@
 
 # TaskFlow — status and next steps
 
-Updated: **2026-12-27**. PR #12, #13 and #14 are merged into `main`; PR #15 (`feat/quality-improvements`) is open with CI green; `feat/planned-defects` builds on it.
+Updated: **2026-12-27**. PR #12–#16 are merged into `main`; `fix/backlog-2026-12` closes the backlog left after the December review.
+
+## Backlog after the December review (fix/backlog-2026-12)
+
+| Area | Change |
+| --- | --- |
+| Avatar DNS | At most two host lookups at once, a queue of 20 within the 5 s budget, 503 with `Retry-After: 5` when no slot is free (FR-13.5). A lookup that outlives its request keeps its slot, so slow name servers cannot take the thread pool that sign-ins and uploads need |
+| Security log | 90 days and at most 100 000 rows (`AUDIT_MAX_ROWS`), as the owner chose (FR-22.5) |
+| New-task draft | Saved from `page-token.js` from the first keystroke, before the page module loads (UI-13); the owner mark is now a synchronous 64-bit hash |
+| Tests | 7 new: 4 for the DNS limiter (a private server with slowed DNS), 2 for log retention (a private server with a moved clock), 1 UI test for early typing. Each fails on the code before the change; a mutation that frees the DNS slot on timeout is caught |
+
+Author self-check on Windows: typecheck passed; regular suite with coverage **573 passed** (server 88.9% lines / 84.8% branches: the limiter is exercised on private servers, which are not measured); hunt 49 of 49; Firefox and WebKit: one run had a single WebKit failure in "going Back to the previous user's page", not repeated in two full runs and 68 targeted runs, then 235 passed, 4 skipped.
+
 
 ## The last two planned defects (feat/planned-defects)
 
@@ -83,7 +95,7 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 1. Keep the regular suite, traceability and coverage checks green as new tests are added; PR #12 and PR #13 are already merged.
 2. Raise the coverage thresholds as tests grow. What remains uncovered on the server is mostly planted-defect branches; on the pages, code that runs just before a page leaves on its own, which Chromium does not let a test measure.
-3. Decide on the open items in [docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12), especially the draft typed in the first moment.
+3. The items left after the December review are closed ([docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12)).
 4. SEC-18 and FN-11 are implemented (feat/planned-defects). Next candidates for new defects are in [docs/backlog.md](docs/backlog.md).
 5. Specify kanban F-01 as the next feature; implementation begins after the requirements are agreed.
 
@@ -94,7 +106,19 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 # TaskFlow — состояние и следующие шаги
 
-Обновлено: **27.12.2026**. PR #12, #13 и #14 слиты в `main`; PR #15 (`feat/quality-improvements`) открыт, CI зелёный; ветка `feat/planned-defects` построена поверх него.
+Обновлено: **27.12.2026**. PR #12–#16 слиты в `main`; ветка `fix/backlog-2026-12` закрывает бэклог, оставшийся после декабрьского ревью.
+
+## Бэклог после декабрьского ревью (fix/backlog-2026-12)
+
+| Область | Изменение |
+| --- | --- |
+| DNS аватара | Не больше двух поисков адреса одновременно, очередь из 20 в пределах 5 с, 503 с `Retry-After: 5`, если места нет (FR-13.5). Поиск, переживший свой запрос, держит место, поэтому медленные DNS-серверы не займут пул потоков, нужный входу и загрузкам |
+| Журнал безопасности | 90 дней и не больше 100 000 строк (`AUDIT_MAX_ROWS`), как решил владелец (FR-22.5) |
+| Черновик новой задачи | Сохраняется из `page-token.js` с первого нажатия, до загрузки модуля страницы (UI-13); отметка владельца теперь синхронный 64-битный хеш |
+| Тесты | 7 новых: 4 для ограничителя DNS (отдельный сервер с замедленным DNS), 2 для хранения журнала (отдельный сервер со сдвигаемыми часами), 1 UI-тест раннего ввода. Каждый падает на коде до изменения; мутация, освобождающая место DNS по таймауту, поймана |
+
+Самопроверка автором на Windows: typecheck пройден; обычный набор с покрытием — **573 прошли** (сервер 88,9% строк / 84,8% ветвлений: ограничитель проверяется на отдельных серверах, которые не измеряются); охота — 49 из 49; Firefox и WebKit: в одном прогоне один сбой WebKit в тесте «going Back to the previous user's page», не повторился ни в двух полных прогонах, ни в 68 точечных, затем 235 прошли, 4 пропущены.
+
 
 ## Последние два запланированных дефекта (feat/planned-defects)
 
@@ -175,6 +199,6 @@ Codex проверил приложение, MCP-сервер и CI; Claude пр
 
 1. Сохранять зелёными обычный набор, трассировку и проверки покрытия при добавлении тестов; PR #12 и PR #13 уже слиты.
 2. Поднимать пороги покрытия по мере роста тестов. На сервере непокрытыми остаются в основном ветки встроенных дефектов, на страницах — код, который выполняется прямо перед уходом со страницы; такой код Chromium измерить не даёт.
-3. Решить по открытым пунктам в [docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026), прежде всего по черновику, набранному в первый момент.
+3. Пункты, оставшиеся после декабрьского ревью, закрыты ([docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026)).
 4. SEC-18 и FN-11 реализованы (feat/planned-defects). Следующие кандидаты в дефекты — в [docs/backlog.md](docs/backlog.md#ru).
 5. Описать канбан F-01 как следующую функцию; реализация — после согласования требований.
