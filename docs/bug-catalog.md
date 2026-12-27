@@ -4,7 +4,7 @@
 
 Each defect is planted in the application on purpose, is off by default and is switched on separately (`BUGS=SEC-01`). A letter suffix (`SEC-10a`) marks a variant within a group: the requirements name the group, and each variant is switched separately. Each one has a detector test and manual reproduction steps. Requirements for the mode are in [requirements-v2.md](requirements-v2.md), sections 2 and 4.
 
-**Implementation status (2026-12-27):** 56 executable defects; every catalogue row has a switch and a detector. The kanban board (spec 3.0) adds its defects stage by stage: SEC-20, SEC-21, FN-24…FN-27 and FN-29 now; FN-22, FN-23, FN-28 with stage K3 ([requirements-v3.md](requirements-v3.md), section 6).
+**Implementation status (2026-12-27):** 59 executable defects; every catalogue row has a switch and a detector. The kanban board (spec 3.0) added ten: SEC-20, SEC-21 and FN-22…FN-29 ([requirements-v3.md](requirements-v3.md), section 6).
 
 **Registries**
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
@@ -87,10 +87,13 @@ Selected from research into common bugs that reached production (50 items, a Dee
 
 | ID | Defect when on | Feature | Defect class | Registry | How the detector catches it |
 | --- | --- | --- | --- | --- | --- |
+| FN-22 | A card disappears from the board when its move request fails | Board FR-26.4 | Lost update in the UI | — | The move request is aborted: the card is back in "To do" and the API still has it there |
+| FN-23 | Fast repeated moves of one card are sent at once; the later one fails on a stale version | Board FR-26.5 | Double submit | — | Two menu moves with the first answer delayed: the card ends in the last column chosen, shown once |
 | FN-24 | Two simultaneous moves into one column give two cards the same position | Board FR-24.3 | Race | CWE-362 | Three parallel API moves into one column: positions 0, 1, 2 |
 | FN-25 | The WIP limit is checked for dragging but not for the "Move to" menu | Board UI-16 | Limit bypassed through a second path | API6 | The menu offers the full column disabled, and a move sent as from the menu gets 409 |
 | FN-26 | The WIP limit is enforced only in the browser: the API accepts any move | Board FR-26.3 | Client-side enforcement | API6 | A direct API move into a full column gets 409 |
 | FN-27 | Deleting a column with cards deletes the cards | Board FR-25.3 | Data loss | — | Deleting a column with a card gets 409; the task still exists |
+| FN-28 | Moving a card out of Done leaves the task marked done | Board FR-24.4 | Stale derived state | — | Into Done and back out through the API: `done` is false again |
 | FN-29 | No keyboard alternative to dragging: the card's "Move" control is not a button | Accessibility UI-16 | Accessibility | WCAG 2.5.7, 2.1.1 | Tab reaches the card's Move control, Enter opens the menu, the card moves with the keyboard only |
 
 ## 3. Registry coverage
@@ -156,7 +159,7 @@ Test: tests/bugs/SEC-04.spec.ts
 
 Каждый дефект встроен в приложение намеренно, по умолчанию выключен и включается отдельно (`BUGS=SEC-01`). Буквенный суффикс (`SEC-10a`) обозначает вариант внутри группы: в требованиях указана группа, а переключается каждый вариант отдельно. У каждого есть тест-детектор и шаги ручного воспроизведения. Требования к режиму описаны в [requirements-v2.md](requirements-v2.md), разделы 2 и 4.
 
-**Состояние реализации (27.12.2026):** 56 исполняемых дефектов; у каждой строки каталога есть переключатель и детектор. Канбан-доска (ТЗ 3.0) добавляет свои дефекты по этапам: SEC-20, SEC-21, FN-24…FN-27 и FN-29 — сейчас; FN-22, FN-23, FN-28 — с этапом K3 ([requirements-v3.md](requirements-v3.md#ru), раздел 6).
+**Состояние реализации (27.12.2026):** 59 исполняемых дефектов; у каждой строки каталога есть переключатель и детектор. Канбан-доска (ТЗ 3.0) добавила десять: SEC-20, SEC-21 и FN-22…FN-29 ([requirements-v3.md](requirements-v3.md#ru), раздел 6).
 
 **Реестры**
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
@@ -239,10 +242,13 @@ Test: tests/bugs/SEC-04.spec.ts
 
 | ID | Дефект при включении | Функция | Класс дефекта | Реестр | Как ловит детектор |
 | --- | --- | --- | --- | --- | --- |
+| FN-22 | Карточка исчезает с доски, если запрос на перенос не удался | Доска FR-26.4 | Потерянное обновление в интерфейсе | — | Запрос на перенос обрывается: карточка снова в «To do», и API держит её там |
+| FN-23 | Быстрые повторные переносы одной карточки уходят сразу; второй отклоняется из-за устаревшей версии | Доска FR-26.5 | Двойная отправка | — | Два переноса через меню с задержкой первого ответа: карточка в последней выбранной колонке и показана один раз |
 | FN-24 | Два одновременных переноса в одну колонку дают двум карточкам одну позицию | Доска FR-24.3 | Гонка | CWE-362 | Три параллельных переноса через API в одну колонку: позиции 0, 1, 2 |
 | FN-25 | Лимит WIP проверяется при перетаскивании, но не в меню «Move to» | Доска UI-16 | Обход лимита вторым путём | API6 | Меню показывает заполненную колонку недоступной, а перенос «из меню» получает 409 |
 | FN-26 | Лимит WIP проверяется только в браузере: API принимает любой перенос | Доска FR-26.3 | Проверка на клиенте | API6 | Прямой перенос через API в заполненную колонку получает 409 |
 | FN-27 | Удаление колонки с карточками удаляет карточки | Доска FR-25.3 | Потеря данных | — | Удаление колонки с карточкой получает 409; задача на месте |
+| FN-28 | Перенос карточки из Done оставляет задачу выполненной | Доска FR-24.4 | Устаревшее производное состояние | — | В Done и обратно через API: `done` снова false |
 | FN-29 | Нет клавиатурной замены перетаскиванию: элемент «Move» на карточке — не кнопка | Доступность UI-16 | Доступность | WCAG 2.5.7, 2.1.1 | Tab доходит до Move на карточке, Enter открывает меню, карточка переносится только клавиатурой |
 
 ## 3. Покрытие реестров

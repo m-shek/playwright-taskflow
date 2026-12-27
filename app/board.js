@@ -137,6 +137,13 @@ function ownColumn(ownerId, columnId) {
   return column;
 }
 
+/** The done flag after a move: the done column and the flag always agree (FR-24.4). */
+function doneAfterMove(task, target, from) {
+  // [FN-28] Moving a card out of Done leaves the task done: only moving in sets the flag. Stale derived state
+  if (bug('FN-28') && target.is_done === 0 && from !== target.id) return task.done ? 1 : 0;
+  return target.is_done === 1 ? 1 : 0;
+}
+
 /** WIP check for a move; `via` says which control the page used (drag or menu). */
 function checkMoveWip(target, from, body) {
   // [FN-25] The limit is checked for moves made by dragging, not for the "Move to" menu. Limit bypassed through a second path
@@ -171,8 +178,7 @@ export function moveCard(task, body) {
     others.splice(index, 0, task.id);
     renumber(target.id, others);
     if (from !== target.id) renumber(from, cardIds(from).filter((id) => id !== task.id));
-    // The done column and the done flag always agree (FR-24.4).
-    db.prepare('UPDATE tasks SET done = ?, version = version + 1 WHERE id = ?').run(target.is_done, task.id);
+    db.prepare('UPDATE tasks SET done = ?, version = version + 1 WHERE id = ?').run(doneAfterMove(task, target, from), task.id);
     return rowToTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id));
   });
 }
@@ -189,7 +195,7 @@ export async function moveCardRacy(task, body) {
   checkMoveWip(target, from, body);
   await new Promise((resolve) => setTimeout(resolve, 50));
   db.prepare('UPDATE tasks SET column_id = ?, position = ?, done = ?, version = version + 1 WHERE id = ?').run(
-    target.id, position, target.is_done === 1 ? 1 : 0, task.id,
+    target.id, position, doneAfterMove(task, target, from), task.id,
   );
   if (from !== target.id) renumber(from, cardIds(from));
   return rowToTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id));

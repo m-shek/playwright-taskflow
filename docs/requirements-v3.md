@@ -5,7 +5,7 @@
 
 | | |
 | --- | --- |
-| Version | 3.0 (approved by the owner on 2026-12-27; implemented stage by stage, see section 9) |
+| Version | 3.0 (approved by the owner on 2026-12-27; implemented in stages K1–K4 on 2026-12-27, see section 9) |
 | Based on | [Specification 1.0](requirements.md), [specification 2.0](requirements-v2.md), [backlog F-01](backlog.md), [bug catalogue](bug-catalog.md) |
 | Date | 2026-12-27 |
 | Decisions | Section 8: the owner accepted every proposal on 2026-12-27 |
@@ -115,7 +115,7 @@ Every stage ends with green CI in both modes; the traceability check starts read
 
 | | |
 | --- | --- |
-| Версия | 3.0 (согласовано владельцем 27.12.2026; реализуется по этапам, см. раздел 9) |
+| Версия | 3.0 (согласовано владельцем 27.12.2026; реализовано этапами K1–K4 27.12.2026, см. раздел 9) |
 | Основа | [ТЗ 1.0](requirements.md#ru), [ТЗ 2.0](requirements-v2.md#ru), [бэклог F-01](backlog.md#ru), [каталог дефектов](bug-catalog.md#ru) |
 | Дата | 27.12.2026 |
 | Решения | Раздел 8: владелец принял все предложения 27.12.2026 |

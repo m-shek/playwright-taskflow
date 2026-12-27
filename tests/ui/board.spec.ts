@@ -126,3 +126,81 @@ test.describe('on a 375 px touch screen', () => {
     await expect.poll(async () => (await api.column('In progress')).cards.map((c) => c.id)).toEqual([task.id]);
   });
 });
+
+test.describe('network failures and fast moves (FR-26.4, FR-26.5)', () => {
+  /** Moves a card with the "Move to" dialog (the page's own move path, without drag timing). */
+  async function moveWithMenu(page: Page, title: string, columnName: string) {
+    await page.getByRole('button', { name: `Move ${title}` }).click();
+    await page.getByRole('dialog').getByLabel('Column').selectOption({ label: columnName });
+    await page.getByRole('dialog').getByRole('button', { name: 'Move', exact: true }).click();
+  }
+
+  test('a move lost on the network puts the card back where the server has it, with a message', {
+    tag: '@FR-26.4:network',
+  }, async ({ page, freshUser: { api }, signIn }) => {
+    const task = await api.task({ title: uniqueTitle('Offline') });
+    await openBoard(page, api, signIn);
+    await page.route('**/position', (route) => route.abort('internetdisconnected'));
+
+    await moveWithMenu(page, task.title, 'In progress');
+
+    await expect(page.locator('#board-error')).toHaveText('The connection failed. The card is back where it was.');
+    await expect(card(column(page, 'To do'), task.title)).toBeVisible();
+    await expect(card(page, task.title)).toHaveCount(1);
+    expect((await api.column('To do')).cards.map((c) => c.id)).toEqual([task.id]);
+  });
+
+  test('a move refused by the server (the column filled up meanwhile) is undone with the server\'s reason', {
+    tag: '@FR-26.4:refused',
+  }, async ({ page, freshUser: { api }, signIn }) => {
+    const elsewhere = await api.task({ title: uniqueTitle('Elsewhere') });
+    const task = await api.task({ title: uniqueTitle('Late') });
+    await openBoard(page, api, signIn);
+    // Another tab fills "In progress" after this page was loaded.
+    const progress = await api.column('In progress');
+    expect((await api.updateColumn(progress.id, { wipLimit: 1 })).status()).toBe(200);
+    expect((await api.moveCard(elsewhere.id, { columnId: progress.id, index: 0 })).status()).toBe(200);
+
+    await moveWithMenu(page, task.title, 'In progress');
+
+    await expect(page.locator('#board-error')).toContainText('is at its limit of 1 cards');
+    await expect(card(column(page, 'To do'), task.title)).toBeVisible();
+    await expect(column(page, 'In progress').getByTestId('board-card')).toHaveCount(1);
+  });
+
+  test('two fast moves of one card run in order: the last choice wins and the card is shown once', {
+    tag: '@FR-26.5',
+  }, async ({ page, freshUser: { api }, signIn }) => {
+    const task = await api.task({ title: uniqueTitle('Fast') });
+    await openBoard(page, api, signIn);
+    // The first answer is slow: the server has saved the move, the page does not know yet.
+    let first = true;
+    await page.route('**/position', async (route) => {
+      if (!first) return route.continue();
+      first = false;
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.fulfill({ response });
+    });
+
+    await moveWithMenu(page, task.title, 'In progress');
+    await moveWithMenu(page, task.title, 'Done');
+
+    await expect(page.getByTestId('announcer')).toHaveText(`Moved ${task.title} to Done, position 1 of 1`);
+    await expect(card(page, task.title)).toHaveCount(1);
+    await expect(page.locator('#board-error')).toBeHidden();
+    expect((await api.column('Done')).cards.map((c) => c.id)).toEqual([task.id]);
+  });
+});
+
+test('ticking a task done in the list puts its card in Done on the board', { tag: '@FR-24.4' }, async ({ page, freshUser: { api }, signIn }) => {
+  const task = await api.task({ title: uniqueTitle('Ticked') });
+  await signIn(page, api.authToken!);
+  await page.goto('/tasks.html');
+
+  await page.getByTestId('task-item').filter({ hasText: task.title }).getByRole('checkbox').check();
+  await expect(page.getByTestId('task-item').filter({ hasText: task.title })).toHaveClass(/done/);
+  await page.getByRole('link', { name: 'Board', exact: true }).click();
+
+  await expect(card(column(page, 'Done'), task.title)).toBeVisible();
+});

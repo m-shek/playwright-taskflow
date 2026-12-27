@@ -53,10 +53,13 @@ export const CATALOG = {
   'FN-18': 'The status filter is not kept in the URL',
   'FN-19': 'The tab title cuts an emoji in half (UTF-16 slice)',
   'FN-20': 'A new due date does not clear the Overdue mark until reload',
+  'FN-22': 'A card disappears from the board when its move request fails: the optimistic move is not rolled back',
+  'FN-23': 'Fast repeated moves of one card are sent at once: the later one fails on a stale version and the last choice is lost',
   'FN-24': 'Two simultaneous moves into one column give two cards the same position (CWE-362)',
   'FN-25': 'The WIP limit is checked for dragging but not for the "Move to" menu',
   'FN-26': 'The WIP limit is enforced only in the browser: the API accepts any move (API6:2023)',
   'FN-27': 'Deleting a column with cards deletes the cards',
+  'FN-28': 'Moving a card out of Done leaves the task marked done',
   'FN-29': 'No keyboard alternative to dragging: the "Move" control on a card is not a button (WCAG 2.5.7, 2.1.1)',
   'FN-21': 'Search ignores Unicode normalisation: "café" typed two ways does not match',
 };

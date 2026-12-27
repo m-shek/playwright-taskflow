@@ -18,7 +18,7 @@ test('[FN-25 · second path] the "Move to" menu respects the WIP limit like drag
   await page.goto('/board.html');
 
   // By label, not role: the control's kind is FN-29's business, not this detector's.
-  await page.getByLabel('Move Waiting', { exact: true }).click();
+  await page.getByTestId('board-card').getByLabel('Move Waiting', { exact: true }).click();
   const option = page.getByRole('dialog').getByLabel('Column').locator('option', { hasText: 'In progress' });
   await expect(option, 'UI-16: a full column is not offered').toBeDisabled();
   // The page names the control it used; the server must answer a menu move as it answers a drag (FR-26.3).

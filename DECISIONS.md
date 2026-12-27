@@ -1,5 +1,11 @@
 **English** · [Русский](#ru)
 
+# Kanban board, stage K3 — 2026-12-27
+
+- **Rollback reloads, it does not reverse.** After a failed move the page asks the server for the board instead of undoing its own step: whatever happened meanwhile (another tab, a partial failure), the board shows what is saved.
+- **Moves of one card are queued, moves of different cards are not.** The next move of a card is sent with the version the previous answer returned, so fast dragging produces no false conflicts; different cards still move in parallel.
+- **The K3 tests use the "Move to" dialog**, not `dragTo`: the subject is the network and timing, and the dialog makes the second move deterministic in every browser.
+
 # Kanban board, stage K2 — 2026-12-27
 
 - **The page says which control moved a card.** A move carries `via: "drag" | "menu"`. It changes nothing on the server; it exists so that FN-25 (the limit skipped for the menu) is a believable server-side defect, and the detector proves the limit does not depend on it.
@@ -73,6 +79,12 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 
 <a id="ru"></a>
 [English](#quality-decisions--2026-12-26) · **Русский**
+
+# Канбан-доска, этап K3 — 27.12.2026
+
+- **Откат перезагружает, а не отменяет.** После неудачного переноса страница запрашивает доску у сервера, а не отменяет свой шаг: что бы ни случилось за это время (другая вкладка, частичный сбой), доска показывает сохранённое.
+- **Переносы одной карточки идут в очереди, разных — нет.** Следующий перенос карточки отправляется с версией из ответа на предыдущий, поэтому быстрое перетаскивание не даёт ложных конфликтов; разные карточки по-прежнему переносятся параллельно.
+- **Тесты K3 используют диалог «Move to»**, а не `dragTo`: предмет проверки — сеть и время, а диалог делает второй перенос детерминированным во всех браузерах.
 
 # Канбан-доска, этап K2 — 27.12.2026
 

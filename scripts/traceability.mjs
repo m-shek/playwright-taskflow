@@ -40,12 +40,11 @@ const NOT_AUTOMATED = {
  * remove it from here. The list empties as the stages are finished (docs/requirements-v3.md, section 9).
  */
 const IN_PROGRESS = {
-  'FR-26.4': ['K3', 'rollback after a failed move'],
-  'FR-26.5': ['K3', 'ordered fast moves'],
 };
 
 /** Requirements split into parts, each part [English name, Russian name]; every part needs a test. */
 const PARTS = {
+  'FR-26.4': [['network', 'сеть'], ['refused', 'отказ сервера']],
   'FR-17.5': [['owner', 'владелец'], ['editor', 'редактор']],
 };
 

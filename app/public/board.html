@@ -292,6 +292,8 @@
       // FR-26.5: moves of one card run one after another, so the last one chosen wins.
       const queues = new Map();
       function move(id, columnId, index, via = 'drag') {
+        // [FN-23] Every move is sent at once: a second move of the same card carries the version from before the first. Double submit
+        if (bugs.includes('FN-23')) return moveNow(id, columnId, index, via);
         const previous = queues.get(id) ?? Promise.resolve();
         const next = previous.then(() => moveNow(id, columnId, index, via));
         queues.set(id, next.catch(() => {}));
@@ -315,6 +317,13 @@
           announce(`Moved ${task.title} to ${target.name}, position ${place + 1} of ${target.cards.length}`);
           render(id);
         } catch (err) {
+          // [FN-22] The optimistic move is "undone" by dropping the card instead of reloading the board. Lost update in the UI
+          if (bugs.includes('FN-22')) {
+            target.cards.splice(target.cards.indexOf(card), 1);
+            render();
+            showError(boardError, err.message);
+            return;
+          }
           // The board goes back to what the server has; the card is neither lost nor doubled.
           const reason =
             err.status === 409 ? err.message : err.status ? err.message : 'The connection failed. The card is back where it was.';
