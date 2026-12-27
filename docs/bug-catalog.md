@@ -4,7 +4,7 @@
 
 Each defect is planted in the application on purpose, is off by default and is switched on separately (`BUGS=SEC-01`). A letter suffix (`SEC-10a`) marks a variant within a group: the requirements name the group, and each variant is switched separately. Each one has a detector test and manual reproduction steps. Requirements for the mode are in [requirements-v2.md](requirements-v2.md), sections 2 and 4.
 
-**Implementation status (2026-12-14):** 47 executable defects. SEC-18 and FN-11 are planned only: no switch or detector exists yet, so they are excluded from the generated evidence.
+**Implementation status (2026-12-27):** 49 executable defects; every catalogue row has a switch and a detector.
 
 **Registries**
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
@@ -42,7 +42,7 @@ Each defect is planted in the application on purpose, is off by default and is s
 | SEC-15 | A 500 error returns the stack and SQL | Errors FR-22.3 | A10 | API8 | 209 | The response of `GET /api/dev/fail` (the route exists only with `DEV_FAULTS=1`) has no `at `, `SELECT`, table name or file paths |
 | SEC-16 | CORS echoes any `Origin` with `credentials`; no `X-Frame-Options` and CSP | Headers FR-22.4 | A02 | API8 | 942, 1021 | A script on a page of another origin (a stand on another port) cannot read the API response, and the app is not shown in its frame |
 | SEC-17 | The old `/api/v0/tasks/:id` works without an owner check | Versions FR-23.1 | A01 | API9 | 862 | `/api/v0/...` answers 410 |
-| SEC-18 (planned / план) | Tag validation is vulnerable to ReDoS | Tags (spec 1.0, FR-3.3) | A06 | API4 | 1333 | A tag of 30 `a` characters and `!` is processed in under 200 ms |
+| SEC-18 | Tag spaces are trimmed with the pattern `\s+$` before the length check: quadratic backtracking (ReDoS) | Tags FR-3.3 | A06 | API4 | 1333 | A tag of `a`, 60 000 spaces and `a` gets 422 in under 250 ms |
 | SEC-19 | `pageSize` is not limited | Pagination FR-11.3 | A06 | API4 | 770 | `pageSize=100000` gives 422 |
 
 ## 2. Functional defects (FN)
@@ -62,7 +62,7 @@ Source of the types: training apps with planted bugs (Basic Calculator, Quackula
 | FN-08 | The share dialog does not keep focus and does not close on `Esc` | Accessibility UI-11 | Accessibility | WCAG 2.1.2, 2.4.3 | Tab cycles inside the dialog; `Esc` closes it and returns focus to the button |
 | FN-09 | The task table scrolls sideways at 375 px | Layout UI-12 | Responsiveness | — | Viewport 375×812: `scrollWidth <= clientWidth` |
 | FN-10 | Search is case-sensitive and does not search tags | Search FR-11.1 | Partly met requirement | — | `q=RELEASE` finds the task `release notes` and the task tagged `release` |
-| FN-11 (planned / план) | A double click on "Add task" creates two tasks | Task form (spec 1.0) | Double submit | — | `dblclick` on the button: exactly one task with that title in the API |
+| FN-11 | A double click on "Add task" creates two tasks | Task form FR-3.14 | Double submit | — | `dblclick` on the button while the request is slowed down: exactly one task with that title in the API |
 
 ### 2.1. Defects from real cases (FN-12…FN-21)
 
@@ -144,7 +144,7 @@ Test: tests/bugs/SEC-04.spec.ts
 
 Каждый дефект встроен в приложение намеренно, по умолчанию выключен и включается отдельно (`BUGS=SEC-01`). Буквенный суффикс (`SEC-10a`) обозначает вариант внутри группы: в требованиях указана группа, а переключается каждый вариант отдельно. У каждого есть тест-детектор и шаги ручного воспроизведения. Требования к режиму описаны в [requirements-v2.md](requirements-v2.md), разделы 2 и 4.
 
-**Состояние реализации (14.12.2026):** 47 исполняемых дефектов. SEC-18 и FN-11 пока только запланированы: переключателей и детекторов нет, в сформированную витрину они не входят.
+**Состояние реализации (27.12.2026):** 49 исполняемых дефектов; у каждой строки каталога есть переключатель и детектор.
 
 **Реестры**
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
@@ -182,7 +182,7 @@ Test: tests/bugs/SEC-04.spec.ts
 | SEC-15 | Ошибка 500 возвращает стек и SQL | Ошибки FR-22.3 | A10 | API8 | 209 | Ответ `GET /api/dev/fail` (маршрут есть только при `DEV_FAULTS=1`) не содержит `at `, `SELECT`, имени таблицы, путей к файлам |
 | SEC-16 | CORS отражает любой `Origin` с `credentials`; нет `X-Frame-Options` и CSP | Заголовки FR-22.4 | A02 | API8 | 942, 1021 | Скрипт со страницы другого origin (стенд на другом порту) не читает ответ API, а приложение не показывается в его фрейме |
 | SEC-17 | Старый `/api/v0/tasks/:id` работает без проверки владельца | Версии FR-23.1 | A01 | API9 | 862 | `/api/v0/...` отвечает 410 |
-| SEC-18 (planned / план) | Валидация тегов уязвима к ReDoS | Теги (ТЗ 1.0, FR-3.3) | A06 | API4 | 1333 | Тег из 30 символов `a` и `!` обрабатывается быстрее 200 мс |
+| SEC-18 | Пробелы в тегах обрезаются шаблоном `\s+$` до проверки длины: квадратичный перебор (ReDoS) | Теги FR-3.3 | A06 | API4 | 1333 | Тег из `a`, 60 000 пробелов и `a` получает 422 быстрее 250 мс |
 | SEC-19 | `pageSize` не ограничен | Пагинация FR-11.3 | A06 | API4 | 770 | `pageSize=100000` даёт 422 |
 
 ## 2. Функциональные дефекты (FN)
@@ -202,7 +202,7 @@ Test: tests/bugs/SEC-04.spec.ts
 | FN-08 | Модальное окно доступа не удерживает фокус и не закрывается по `Esc` | Доступность UI-11 | Доступность | WCAG 2.1.2, 2.4.3 | Tab по кругу внутри окна; `Esc` закрывает и возвращает фокус на кнопку |
 | FN-09 | Таблица задач на 375 px даёт горизонтальную прокрутку | Вёрстка UI-12 | Адаптивность | — | Вьюпорт 375×812: `scrollWidth <= clientWidth` |
 | FN-10 | Поиск чувствителен к регистру и не ищет по тегам | Поиск FR-11.1 | Требование выполнено частично | — | `q=RELEASE` находит задачу `release notes` и задачу с тегом `release` |
-| FN-11 (planned / план) | Двойной клик «Add task» создаёт две задачи | Форма задачи (ТЗ 1.0) | Повторная отправка | — | `dblclick` по кнопке: в API ровно одна задача с этим названием |
+| FN-11 | Двойной клик «Add task» создаёт две задачи | Форма задачи FR-3.14 | Повторная отправка | — | `dblclick` по кнопке при замедленном запросе: в API ровно одна задача с этим названием |
 
 ### 2.1. Дефекты из реальных случаев (FN-12…FN-21)
 

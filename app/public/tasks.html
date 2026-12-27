@@ -393,8 +393,12 @@
         await loadTasks();
       });
 
+      // One submit at a time: a double click or a second Enter while the request is open must not create a copy.
+      let submitting = false;
+      const addButton = form.querySelector('button[type="submit"]');
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (submitting) return;
         if (userChanged()) return;
         showError(error, '');
         if (updateTitleCounter()) {
@@ -411,6 +415,11 @@
           .split(',')
           .map((t) => t.trim())
           .filter(Boolean);
+        // [FN-11] No guard while the request is open: a double click creates two tasks. Double submit
+        if (!bugs.includes('FN-11')) {
+          submitting = true;
+          addButton.disabled = true;
+        }
         try {
           // Sent with the token the page and its form belong to, never with one that replaced it meanwhile.
           await api(
@@ -426,6 +435,9 @@
           await loadTasks();
         } catch (err) {
           showError(error, err.message);
+        } finally {
+          submitting = false;
+          addButton.disabled = false;
         }
       });
 
