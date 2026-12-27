@@ -15,6 +15,17 @@ export type Task = {
   createdAt: string;
 };
 
+/** A board column with its cards in order (requirements 3.0, FR-24, FR-25). */
+export type BoardColumn = {
+  id: string;
+  name: string;
+  position: number;
+  wipLimit: number | null;
+  done: boolean;
+  cards: (Task & { position: number })[];
+};
+export type Board = { columns: BoardColumn[] };
+
 export type TaskInput = { title: string; tags?: string[]; priority?: Task['priority']; due?: string | null };
 
 export type Stats = { total: number; done: number; overdue: number; percent: number; today: string; timeZone: string; limit: number };
@@ -181,6 +192,42 @@ export class ApiClient {
 
   getTask(id: string): Promise<APIResponse> {
     return this.request.get(`/api/tasks/${id}`, { headers: this.headers() });
+  }
+
+  boardResponse(): Promise<APIResponse> {
+    return this.request.get('/api/board', { headers: this.headers() });
+  }
+
+  /** The user's board: columns in order, each with its cards in order. */
+  async board(): Promise<Board> {
+    const response = await this.boardResponse();
+    expect(response.status(), await response.text()).toBe(200);
+    return response.json();
+  }
+
+  /** The board column with this name; fails the test if there is none. */
+  async column(name: string): Promise<BoardColumn> {
+    const column = (await this.board()).columns.find((c) => c.name === name);
+    expect(column, `column "${name}"`).toBeDefined();
+    return column!;
+  }
+
+  addColumn(data: unknown): Promise<APIResponse> {
+    return this.request.post('/api/board/columns', { data, headers: this.headers() });
+  }
+
+  updateColumn(id: string, data: unknown): Promise<APIResponse> {
+    return this.request.patch(`/api/board/columns/${id}`, { data, headers: this.headers() });
+  }
+
+  deleteColumn(id: string): Promise<APIResponse> {
+    return this.request.delete(`/api/board/columns/${id}`, { headers: this.headers() });
+  }
+
+  /** PATCH /api/tasks/:id/position; `version` adds If-Match (FR-26.1). */
+  moveCard(taskId: string, data: unknown, version?: number): Promise<APIResponse> {
+    const headers = { ...this.headers(), ...(version !== undefined && { 'If-Match': `"${version}"` }) };
+    return this.request.patch(`/api/tasks/${taskId}/position`, { data, headers });
   }
 
   updateTask(id: string, data: unknown): Promise<APIResponse> {

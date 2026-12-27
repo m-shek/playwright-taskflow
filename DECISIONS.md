@@ -1,5 +1,12 @@
 **English** · [Русский](#ru)
 
+# Kanban board, stage K1 — 2026-12-27
+
+- **Board logic in its own module.** `app/board.js` holds the board; `server.js` only routes to it. Every change reads, checks and writes with no await in between, inside one SQLite transaction, so parallel moves cannot interleave (FR-24.3) and a refused change leaves nothing half done.
+- **Positions are renumbered, not patched.** After every move the affected columns are written as 0, 1, 2…; it costs a few updates per move on a board of at most 50 tasks and keeps the invariant obvious.
+- **Existing databases are migrated in place.** `tasks.column_id` and `tasks.position` are added with `ALTER TABLE` when missing; tasks without a place are put on the board the first time it is used, done ones in Done.
+- **Traceability reads spec 3.0 now.** Requirements of stages not built yet are listed in `IN_PROGRESS` and shown as planned; the check asks to remove an entry as soon as a test covers it, so the list cannot hide a finished requirement.
+
 # Backlog after the December review — 2026-12-27
 
 - **Avatar lookups are limited because they share a thread pool.** `dns.lookup` runs on libuv's four threads, which also serve scrypt and file access, and a lookup that outlives the 5-second request budget keeps its thread. Two lookups at most run at once; a slot is freed only when the lookup itself ends. Others wait in a queue of 20 within their own budget, so parallel tests and ordinary bursts are not refused; a request that gets no slot answers 503 with `Retry-After: 5` (FR-13.5). The limit is global, not per user: what it protects (sign-ins, uploads) is global too.
@@ -60,6 +67,13 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 
 <a id="ru"></a>
 [English](#quality-decisions--2026-12-26) · **Русский**
+
+# Канбан-доска, этап K1 — 27.12.2026
+
+- **Логика доски в отдельном модуле.** `app/board.js` содержит доску; `server.js` только направляет к нему запросы. Каждое изменение читает, проверяет и записывает без await между этими шагами, в одной транзакции SQLite, поэтому параллельные переносы не перемешиваются (FR-24.3), а отклонённое изменение не оставляет ничего недоделанного.
+- **Позиции перенумеровываются, а не правятся точечно.** После каждого переноса затронутые колонки записываются как 0, 1, 2…; это несколько обновлений на перенос при доске не больше 50 задач, зато инвариант очевиден.
+- **Существующие базы переводятся на месте.** `tasks.column_id` и `tasks.position` добавляются через `ALTER TABLE`, если их нет; задачи без места ставятся на доску при первом обращении, выполненные — в Done.
+- **Трассировка теперь читает ТЗ 3.0.** Требования ещё не сделанных этапов перечислены в `IN_PROGRESS` и показаны как запланированные; проверка просит убрать запись, как только тест её покрывает, поэтому список не может спрятать готовое требование.
 
 # Бэклог после декабрьского ревью — 27.12.2026
 

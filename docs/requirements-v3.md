@@ -5,10 +5,10 @@
 
 | | |
 | --- | --- |
-| Version | 3.0 (draft for approval: nothing is implemented, and the traceability check does not read this file yet) |
+| Version | 3.0 (approved by the owner on 2026-12-27; implemented stage by stage, see section 9) |
 | Based on | [Specification 1.0](requirements.md), [specification 2.0](requirements-v2.md), [backlog F-01](backlog.md), [bug catalogue](bug-catalog.md) |
 | Date | 2026-12-27 |
-| Open questions | Section 8: the answers shown are proposals; the owner confirms or changes them before implementation starts |
+| Decisions | Section 8: the owner accepted every proposal on 2026-12-27 |
 
 ## 1. Why a kanban board
 
@@ -30,9 +30,9 @@ The board does not replace the task list: it is a second view of the same tasks.
 
 | ID | Requirement | Defects |
 | --- | --- | --- |
-| FR-25.1 | A board has 1 to 8 columns. A column name is 1–30 characters after trimming, unique on the board regardless of letter case. | — |
+| FR-25.1 | A board has 2 to 8 columns: the done column and at least one other, so an open task always has a place. A column name is 1–30 characters after trimming, unique on the board regardless of letter case. | — |
 | FR-25.2 | The owner adds, renames and reorders columns. | — |
-| FR-25.3 | A column that holds cards cannot be deleted: 409 naming the number of cards. The UI offers to move them to another column first. The done column cannot be deleted; it can be renamed. | FN-27 |
+| FR-25.3 | A column that holds cards cannot be deleted: 409 naming the number of cards. The UI offers to move them to another column first. The done column and the last other column cannot be deleted (409); the done column can be renamed. | FN-27 |
 | FR-25.4 | A column may have a WIP limit, 1–50, or none. The limit cannot be set below the number of cards already in the column (422). | — |
 
 ## 4. Moving cards
@@ -40,7 +40,7 @@ The board does not replace the task list: it is a second view of the same tasks.
 | ID | Requirement | Defects |
 | --- | --- | --- |
 | FR-26.1 | `PATCH /api/tasks/:id/position` with `{ columnId, index }` moves a card; the other cards shift. The request carries `If-Match` with the task version (FR-18.3); an outdated version is 409. | FN-24 |
-| FR-26.2 | `columnId` must be a column of the task owner's board, and only the owner moves cards on the board; otherwise 404, as for a foreign task (FR-4.2). | SEC-20, SEC-21 |
+| FR-26.2 | `columnId` must be a column of the task owner's board, otherwise 404, as for a foreign task (FR-4.2). Only the owner moves cards: a user the task is shared with gets 403, as for deleting it (FR-14.2); a stranger gets 404. | SEC-20, SEC-21 |
 | FR-26.3 | A move into a column at its WIP limit is refused with 409 and a clear message, whatever the path: dragging, the "Move to" menu, the keyboard, the API, a change of `done` (FR-24.4) or a new task (FR-24.2). Moving inside one column is always allowed. | FN-25, FN-26 |
 | FR-26.4 | The UI moves the card at once and sends the request. If the request fails (network error, 409, 5xx), the card returns to where the server has it, a message says why, and the board is reloaded from the server. A card is never lost and never shown twice. | FN-22, FN-23 |
 | FR-26.5 | A new move of a card waits until the previous move of the same card is answered: fast repeated dragging produces the moves in order, and the final position is the last one the user chose. | FN-23 |
@@ -63,7 +63,7 @@ New IDs continue the catalogue; each gets a switch, one detector and a manual re
 | ID | Defect | Registry | Detector idea |
 | --- | --- | --- | --- |
 | SEC-20 | A card can be moved into a column of another user's board: the column is not checked against the task owner | A01:2025 · API1:2023 · CWE-639 | `PATCH …/position` with a foreign `columnId` gets 404, and the other board is unchanged |
-| SEC-21 | An editor of a shared task can change its position on the owner's board through the API | A01:2025 · API5:2023 · CWE-285 | The editor's `PATCH …/position` gets 404; the owner's order is unchanged |
+| SEC-21 | An editor of a shared task can change its position on the owner's board through the API | A01:2025 · API5:2023 · CWE-285 | The editor's `PATCH …/position` gets 403; the owner's order is unchanged |
 | FN-22 | A card disappears when the move request fails: the optimistic removal is not rolled back | Lost update in the UI | `page.route` aborts the move; the card is back in its column and the API still has it there |
 | FN-23 | Two fast drags of one card show it twice / create two positions | Double submit | Two `dragTo` in a row with the first answer delayed: the card is on the board once, the API agrees |
 | FN-24 | Two simultaneous moves into one column give two cards the same position | Race · CWE-362 | Parallel API moves from two sessions: positions are 0…n−1 without repeats |
@@ -79,9 +79,11 @@ New IDs continue the catalogue; each gets a switch, one detector and a manual re
 - Shared boards and board-level roles: the board is personal (FR-24.5). Two-browser scenarios use one account in two browsers, and an editor changing `done` of a shared task.
 - Swimlanes, several boards per user, card colours and archiving.
 
-## 8. Open questions for the owner
+## 8. Decisions
 
-| ID | Question | Proposal |
+The owner accepted every proposal below on 2026-12-27.
+
+| ID | Question | Decision |
 | --- | --- | --- |
 | Q-K1 | Personal board, or a board shared with other users with roles? | Personal (FR-24.5). Sharing doubles the access rules and is better as a later stage |
 | Q-K2 | Is the done column tied to the task's `done` flag? | Yes (FR-24.4): otherwise the list and the board disagree, which is a bug class of its own (FN-28) |
@@ -90,6 +92,8 @@ New IDs continue the catalogue; each gets a switch, one detector and a manual re
 | Q-K5 | Is a change of `done` allowed when the done column is full? | No, 409 (FR-26.3): one limit for every path. The task list shows the message |
 | Q-K6 | How many columns at most? | 8 (FR-25.1): enough for a personal board, still fits at 375 px with sideways scrolling |
 | Q-K7 | Drag-and-drop implementation | Native HTML drag-and-drop events for the mouse plus pointer events for touch, no library (NFR-5: no external dependencies) |
+
+Two details were settled while building stage K1 and follow from the decisions above: a board keeps at least one column besides the done column (FR-25.1, FR-25.3), and a user the task is shared with gets 403 rather than 404 when moving it, as for deleting (FR-26.2).
 
 ## 9. Implementation order
 
@@ -111,10 +115,10 @@ Every stage ends with green CI in both modes; the traceability check starts read
 
 | | |
 | --- | --- |
-| Версия | 3.0 (черновик для согласования: ничего не реализовано, проверка трассировки этот файл пока не читает) |
+| Версия | 3.0 (согласовано владельцем 27.12.2026; реализуется по этапам, см. раздел 9) |
 | Основа | [ТЗ 1.0](requirements.md#ru), [ТЗ 2.0](requirements-v2.md#ru), [бэклог F-01](backlog.md#ru), [каталог дефектов](bug-catalog.md#ru) |
 | Дата | 27.12.2026 |
-| Открытые вопросы | Раздел 8: указанные ответы — предложения; владелец подтверждает или меняет их до начала реализации |
+| Решения | Раздел 8: владелец принял все предложения 27.12.2026 |
 
 ## 1. Зачем канбан-доска
 
@@ -136,9 +140,9 @@ Every stage ends with green CI in both modes; the traceability check starts read
 
 | ID | Требование | Дефекты |
 | --- | --- | --- |
-| FR-25.1 | На доске от 1 до 8 колонок. Название колонки — 1–30 символов после обрезки пробелов, уникально на доске без учёта регистра. | — |
+| FR-25.1 | На доске от 2 до 8 колонок: колонка готовых и хотя бы одна другая, чтобы невыполненной задаче всегда было где стоять. Название колонки — 1–30 символов после обрезки пробелов, уникально на доске без учёта регистра. | — |
 | FR-25.2 | Владелец добавляет, переименовывает и переставляет колонки. | — |
-| FR-25.3 | Колонку с карточками удалить нельзя: 409 с числом карточек. Интерфейс предлагает сначала перенести их в другую колонку. Колонку готовых удалить нельзя, переименовать можно. | FN-27 |
+| FR-25.3 | Колонку с карточками удалить нельзя: 409 с числом карточек. Интерфейс предлагает сначала перенести их в другую колонку. Колонку готовых и последнюю другую колонку удалить нельзя (409); колонку готовых можно переименовать. | FN-27 |
 | FR-25.4 | У колонки может быть лимит WIP 1–50 или не быть лимита. Лимит нельзя сделать меньше числа карточек в колонке (422). | — |
 
 ## 4. Перемещение карточек
@@ -146,7 +150,7 @@ Every stage ends with green CI in both modes; the traceability check starts read
 | ID | Требование | Дефекты |
 | --- | --- | --- |
 | FR-26.1 | `PATCH /api/tasks/:id/position` с `{ columnId, index }` перемещает карточку; остальные сдвигаются. Запрос несёт `If-Match` с версией задачи (FR-18.3); устаревшая версия — 409. | FN-24 |
-| FR-26.2 | `columnId` должен быть колонкой доски владельца задачи, и двигать карточки на доске может только владелец; иначе 404, как для чужой задачи (FR-4.2). | SEC-20, SEC-21 |
+| FR-26.2 | `columnId` должен быть колонкой доски владельца задачи, иначе 404, как для чужой задачи (FR-4.2). Двигать карточки может только владелец: пользователь, которому дан доступ к задаче, получает 403, как при её удалении (FR-14.2); посторонний — 404. | SEC-20, SEC-21 |
 | FR-26.3 | Перенос в колонку, достигшую лимита WIP, отклоняется с 409 и понятным сообщением, каким бы путём он ни шёл: перетаскивание, меню «Move to», клавиатура, API, смена `done` (FR-24.4) или новая задача (FR-24.2). Перестановка внутри одной колонки разрешена всегда. | FN-25, FN-26 |
 | FR-26.4 | Интерфейс переносит карточку сразу и отправляет запрос. Если запрос не удался (ошибка сети, 409, 5xx), карточка возвращается туда, где она на сервере, сообщение объясняет причину, доска перезагружается с сервера. Карточка никогда не теряется и не показывается дважды. | FN-22, FN-23 |
 | FR-26.5 | Новое перемещение карточки ждёт ответа на предыдущее перемещение той же карточки: быстрое повторное перетаскивание выполняется по порядку, итоговая позиция — последняя, выбранная пользователем. | FN-23 |
@@ -169,7 +173,7 @@ Every stage ends with green CI in both modes; the traceability check starts read
 | ID | Дефект | Реестр | Идея детектора |
 | --- | --- | --- | --- |
 | SEC-20 | Карточку можно перенести в колонку чужой доски: колонка не сверяется с владельцем задачи | A01:2025 · API1:2023 · CWE-639 | `PATCH …/position` с чужим `columnId` получает 404, чужая доска не меняется |
-| SEC-21 | Редактор чужой задачи может менять её позицию на доске владельца через API | A01:2025 · API5:2023 · CWE-285 | `PATCH …/position` редактора получает 404; порядок у владельца не меняется |
+| SEC-21 | Редактор чужой задачи может менять её позицию на доске владельца через API | A01:2025 · API5:2023 · CWE-285 | `PATCH …/position` редактора получает 403; порядок у владельца не меняется |
 | FN-22 | Карточка исчезает, если запрос перемещения не удался: оптимистичное удаление не откатывается | Потерянное изменение в интерфейсе | `page.route` обрывает перемещение; карточка вернулась в колонку, и в API она там же |
 | FN-23 | Два быстрых перетаскивания одной карточки показывают её дважды / создают две позиции | Повторная отправка | Два `dragTo` подряд с задержанным первым ответом: карточка на доске одна, API согласен |
 | FN-24 | Два одновременных переноса в одну колонку дают двум карточкам одну позицию | Гонка · CWE-362 | Параллельные переносы через API из двух сессий: позиции 0…n−1 без повторов |
@@ -185,9 +189,11 @@ Every stage ends with green CI in both modes; the traceability check starts read
 - Общие доски и роли на уровне доски: доска личная (FR-24.5). Сценарии с двумя браузерами — один аккаунт в двух браузерах и редактор, меняющий `done` чужой задачи.
 - Дорожки (swimlanes), несколько досок у пользователя, цвета карточек и архив.
 
-## 8. Открытые вопросы владельцу
+## 8. Решения
 
-| ID | Вопрос | Предложение |
+Владелец принял все предложения ниже 27.12.2026.
+
+| ID | Вопрос | Решение |
 | --- | --- | --- |
 | Q-K1 | Личная доска или общая с другими пользователями и ролями? | Личная (FR-24.5). Совместный доступ удваивает правила доступа, его лучше сделать отдельным этапом |
 | Q-K2 | Связана ли колонка готовых с флагом `done` задачи? | Да (FR-24.4): иначе список и доска расходятся, а это отдельный класс ошибок (FN-28) |
@@ -196,6 +202,8 @@ Every stage ends with green CI in both modes; the traceability check starts read
 | Q-K5 | Разрешена ли смена `done`, когда колонка готовых заполнена? | Нет, 409 (FR-26.3): один лимит для всех путей. Список задач показывает сообщение |
 | Q-K6 | Сколько колонок максимум? | 8 (FR-25.1): достаточно для личной доски и помещается на 375 px с прокруткой вбок |
 | Q-K7 | Чем реализовать перетаскивание | Встроенные события HTML drag-and-drop для мыши и pointer events для касания, без библиотеки (NFR-5: без внешних зависимостей) |
+
+Две детали уточнены при реализации этапа K1 и следуют из решений выше: на доске всегда остаётся хотя бы одна колонка кроме колонки готовых (FR-25.1, FR-25.3), а пользователь, которому дан доступ к задаче, при переносе получает 403, а не 404, как при удалении (FR-26.2).
 
 ## 9. Порядок реализации
 

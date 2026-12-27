@@ -100,7 +100,25 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS audit_log_type ON audit_log (type);
   CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log (at);
+
+  -- FR-24, FR-25: one personal board per user. Exactly one column has is_done = 1 (FR-24.4).
+  CREATE TABLE IF NOT EXISTS board_columns (
+    id        TEXT PRIMARY KEY,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name      TEXT NOT NULL,
+    position  INTEGER NOT NULL,
+    wip_limit INTEGER,
+    is_done   INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS board_columns_owner ON board_columns (owner_id);
 `);
+
+// FR-24.2: a task's place on the board. Added to databases created before the board existed;
+// such tasks have no place yet and are put on the board the first time it is used (app/board.js).
+const taskColumns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name));
+if (!taskColumns.has('column_id')) db.exec('ALTER TABLE tasks ADD COLUMN column_id TEXT REFERENCES board_columns (id)');
+if (!taskColumns.has('position')) db.exec('ALTER TABLE tasks ADD COLUMN position INTEGER');
+db.exec('CREATE INDEX IF NOT EXISTS tasks_column ON tasks (column_id, position)');
 
 export const rowToUser = (row) =>
   row && {

@@ -4,7 +4,7 @@
 
 Each defect is planted in the application on purpose, is off by default and is switched on separately (`BUGS=SEC-01`). A letter suffix (`SEC-10a`) marks a variant within a group: the requirements name the group, and each variant is switched separately. Each one has a detector test and manual reproduction steps. Requirements for the mode are in [requirements-v2.md](requirements-v2.md), sections 2 and 4.
 
-**Implementation status (2026-12-27):** 49 executable defects; every catalogue row has a switch and a detector.
+**Implementation status (2026-12-27):** 54 executable defects; every catalogue row has a switch and a detector. The kanban board (spec 3.0) adds its defects stage by stage: SEC-20, SEC-21, FN-24, FN-26, FN-27 now; FN-22, FN-23, FN-25, FN-28, FN-29 with stages K2 and K3 ([requirements-v3.md](requirements-v3.md), section 6).
 
 **Registries**
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
@@ -44,6 +44,8 @@ Each defect is planted in the application on purpose, is off by default and is s
 | SEC-17 | The old `/api/v0/tasks/:id` works without an owner check | Versions FR-23.1 | A01 | API9 | 862 | `/api/v0/...` answers 410 |
 | SEC-18 | Tag spaces are trimmed with the pattern `\s+$` before the length check: quadratic backtracking (ReDoS) | Tags FR-3.3 | A06 | API4 | 1333 | A tag of `a`, 60 000 spaces and `a` gets 422 in under 250 ms |
 | SEC-19 | `pageSize` is not limited | Pagination FR-11.3 | A06 | API4 | 770 | `pageSize=100000` gives 422 |
+| SEC-20 | A card can be moved into a column of another user's board: the column is not checked against the task owner | Board FR-26.2 | A01 | API1 | 639 | A move with a foreign `columnId` gets 404; the other board stays empty |
+| SEC-21 | An editor of a shared task can move its card on the owner's board | Board FR-26.2 | A01 | API5 | 285 | The editor's move gets 403; the owner's order is unchanged |
 
 ## 2. Functional defects (FN)
 
@@ -81,21 +83,29 @@ Selected from research into common bugs that reached production (50 items, a Dee
 | FN-20 | A new due date does not clear "Overdue" until reload | Task page FR-17.5 | Stale derived state | common, no case found | Due date 2000-01-01 → 2099-12-31: no "Overdue" mark |
 | FN-21 | Search without Unicode normalisation | Search FR-11.1 | Unicode | common, no case found | `café` in NFC and NFD: each query finds both tasks |
 
+### 2.2. Kanban board (spec 3.0)
+
+| ID | Defect when on | Feature | Defect class | Registry | How the detector catches it |
+| --- | --- | --- | --- | --- | --- |
+| FN-24 | Two simultaneous moves into one column give two cards the same position | Board FR-24.3 | Race | CWE-362 | Three parallel API moves into one column: positions 0, 1, 2 |
+| FN-26 | The WIP limit is enforced only in the browser: the API accepts any move | Board FR-26.3 | Client-side enforcement | API6 | A direct API move into a full column gets 409 |
+| FN-27 | Deleting a column with cards deletes the cards | Board FR-25.3 | Data loss | — | Deleting a column with a card gets 409; the task still exists |
+
 ## 3. Registry coverage
 
 | Category | Defects | Status |
 | --- | --- | --- |
-| A01 Broken Access Control | SEC-02a/b, 03, 04, 06, 07a, 09, 13, 17 | Covered |
+| A01 Broken Access Control | SEC-02a/b, 03, 04, 06, 07a, 09, 13, 17, 20, 21 | Covered |
 | A02 Security Misconfiguration | SEC-16 | Covered |
 | A03 Software Supply Chain Failures | — | Not planted. Process control in CI (section 4) |
 | A04 Cryptographic Failures | SEC-10a, 10b | Covered |
 | A05 Injection | SEC-01, 05a/b, 12 | Covered |
-| A06 Insecure Design | SEC-08, 19 | Covered |
+| A06 Insecure Design | SEC-08, 18, 19 | Covered |
 | A07 Authentication Failures | SEC-10c/d, 11a/b; FN-06 | Covered |
 | A08 Software or Data Integrity Failures | SEC-07b | Partly |
 | A09 Logging & Alerting Failures | SEC-14a/b | Covered |
 | A10 Mishandling of Exceptional Conditions | SEC-15; real defects of 1.0 (section 5) | Covered |
-| API1–API10 | API1: 02a/b · API2: 10a–d, 11b · API3: 04, 06 · API4: 11a, 19 · API5: 03 · API6: FN-05 · API7: 07a · API8: 15, 16 · API9: 17 · API10: 07b | All 10 covered |
+| API1–API10 | API1: 02a/b, 20 · API2: 10a–d, 11b · API3: 04, 06 · API4: 11a, 18, 19 · API5: 03, 21 · API6: FN-05, FN-26 · API7: 07a · API8: 15, 16 · API9: 17 · API10: 07b | All 10 covered |
 
 ## 4. A03: supply chain without a planted defect
 
@@ -144,7 +154,7 @@ Test: tests/bugs/SEC-04.spec.ts
 
 Каждый дефект встроен в приложение намеренно, по умолчанию выключен и включается отдельно (`BUGS=SEC-01`). Буквенный суффикс (`SEC-10a`) обозначает вариант внутри группы: в требованиях указана группа, а переключается каждый вариант отдельно. У каждого есть тест-детектор и шаги ручного воспроизведения. Требования к режиму описаны в [requirements-v2.md](requirements-v2.md), разделы 2 и 4.
 
-**Состояние реализации (27.12.2026):** 49 исполняемых дефектов; у каждой строки каталога есть переключатель и детектор.
+**Состояние реализации (27.12.2026):** 54 исполняемых дефекта; у каждой строки каталога есть переключатель и детектор. Канбан-доска (ТЗ 3.0) добавляет свои дефекты по этапам: SEC-20, SEC-21, FN-24, FN-26, FN-27 — сейчас; FN-22, FN-23, FN-25, FN-28, FN-29 — с этапами K2 и K3 ([requirements-v3.md](requirements-v3.md#ru), раздел 6).
 
 **Реестры**
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction): A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging & Alerting Failures, A10 Mishandling of Exceptional Conditions.
@@ -184,6 +194,8 @@ Test: tests/bugs/SEC-04.spec.ts
 | SEC-17 | Старый `/api/v0/tasks/:id` работает без проверки владельца | Версии FR-23.1 | A01 | API9 | 862 | `/api/v0/...` отвечает 410 |
 | SEC-18 | Пробелы в тегах обрезаются шаблоном `\s+$` до проверки длины: квадратичный перебор (ReDoS) | Теги FR-3.3 | A06 | API4 | 1333 | Тег из `a`, 60 000 пробелов и `a` получает 422 быстрее 250 мс |
 | SEC-19 | `pageSize` не ограничен | Пагинация FR-11.3 | A06 | API4 | 770 | `pageSize=100000` даёт 422 |
+| SEC-20 | Карточку можно перенести в колонку чужой доски: колонка не сверяется с владельцем задачи | Доска FR-26.2 | A01 | API1 | 639 | Перенос с чужим `columnId` получает 404; чужая доска остаётся пустой |
+| SEC-21 | Редактор чужой задачи может переносить её карточку на доске владельца | Доска FR-26.2 | A01 | API5 | 285 | Перенос редактором получает 403; порядок у владельца не меняется |
 
 ## 2. Функциональные дефекты (FN)
 
@@ -221,21 +233,29 @@ Test: tests/bugs/SEC-04.spec.ts
 | FN-20 | Новый срок не снимает «Overdue» до перезагрузки | Страница задачи FR-17.5 | Устаревшее производное состояние | типовой, случая не найдено | Срок 2000-01-01 → 2099-12-31: отметки «Overdue» нет |
 | FN-21 | Поиск без Unicode-нормализации | Поиск FR-11.1 | Unicode | типовой, случая не найдено | `café` в NFC и NFD: каждый запрос находит обе задачи |
 
+### 2.2. Канбан-доска (ТЗ 3.0)
+
+| ID | Дефект при включении | Функция | Класс дефекта | Реестр | Как ловит детектор |
+| --- | --- | --- | --- | --- | --- |
+| FN-24 | Два одновременных переноса в одну колонку дают двум карточкам одну позицию | Доска FR-24.3 | Гонка | CWE-362 | Три параллельных переноса через API в одну колонку: позиции 0, 1, 2 |
+| FN-26 | Лимит WIP проверяется только в браузере: API принимает любой перенос | Доска FR-26.3 | Проверка на клиенте | API6 | Прямой перенос через API в заполненную колонку получает 409 |
+| FN-27 | Удаление колонки с карточками удаляет карточки | Доска FR-25.3 | Потеря данных | — | Удаление колонки с карточкой получает 409; задача на месте |
+
 ## 3. Покрытие реестров
 
 | Категория | Дефекты | Статус |
 | --- | --- | --- |
-| A01 Broken Access Control | SEC-02a/b, 03, 04, 06, 07a, 09, 13, 17 | Покрыто |
+| A01 Broken Access Control | SEC-02a/b, 03, 04, 06, 07a, 09, 13, 17, 20, 21 | Покрыто |
 | A02 Security Misconfiguration | SEC-16 | Покрыто |
 | A03 Software Supply Chain Failures | — | Не встраивается. Контроль процесса в CI (раздел 4) |
 | A04 Cryptographic Failures | SEC-10a, 10b | Покрыто |
 | A05 Injection | SEC-01, 05a/b, 12 | Покрыто |
-| A06 Insecure Design | SEC-08, 19 | Покрыто |
+| A06 Insecure Design | SEC-08, 18, 19 | Покрыто |
 | A07 Authentication Failures | SEC-10c/d, 11a/b; FN-06 | Покрыто |
 | A08 Software or Data Integrity Failures | SEC-07b | Частично |
 | A09 Logging & Alerting Failures | SEC-14a/b | Покрыто |
 | A10 Mishandling of Exceptional Conditions | SEC-15; реальные дефекты 1.0 (раздел 5) | Покрыто |
-| API1–API10 | API1: 02a/b · API2: 10a–d, 11b · API3: 04, 06 · API4: 11a, 19 · API5: 03 · API6: FN-05 · API7: 07a · API8: 15, 16 · API9: 17 · API10: 07b | Все 10 покрыты |
+| API1–API10 | API1: 02a/b, 20 · API2: 10a–d, 11b · API3: 04, 06 · API4: 11a, 18, 19 · API5: 03, 21 · API6: FN-05, FN-26 · API7: 07a · API8: 15, 16 · API9: 17 · API10: 07b | Все 10 покрыты |
 
 ## 4. A03: цепочка поставок без встроенного дефекта
 
