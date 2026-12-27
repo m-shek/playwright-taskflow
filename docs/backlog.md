@@ -62,13 +62,13 @@ Candidate IDs are not executable `BUGS` values. The former FN-12…FN-17 candida
 
 ## 5. Open after the review of 2026-12
 
-Fixed items are in [DECISIONS.md](../DECISIONS.md). These remain:
+All three items were closed on 2026-12-27 (see [DECISIONS.md](../DECISIONS.md)):
 
-| Topic | What is left | Why not now |
-| --- | --- | --- |
-| New-task draft | Text typed and left within the first moment, before the page script attaches its handlers, is not kept. Needs a synchronous owner mark or saving from `page-token.js` | Needs a design for binding the draft without async hashing |
-| Avatar DNS | The lookup is bounded by the 5 s budget, but parallel lookups are not limited | Low risk on a single-user training stand |
-| Security log | Reset requests for unknown e-mails add a log row each, with no retention policy | Needs a retention rule for the whole log, not only for resets |
+| Topic | How it was closed |
+| --- | --- |
+| New-task draft | `page-token.js` saves the draft from the first keystroke; the owner mark is a synchronous 64-bit hash (UI-13) |
+| Avatar DNS | At most two lookups at once, a short queue, 503 with `Retry-After` when it is full (FR-13.5) |
+| Security log | 90 days and at most 100 000 rows (FR-22.5) |
 
 ---
 
@@ -136,10 +136,10 @@ Fixed items are in [DECISIONS.md](../DECISIONS.md). These remain:
 
 ## 5. Открыто после ревью 12.2026
 
-Исправленное — в [DECISIONS.md](../DECISIONS.md). Осталось:
+Все три пункта закрыты 27.12.2026 (см. [DECISIONS.md](../DECISIONS.md#ru)):
 
-| Тема | Что осталось | Почему не сейчас |
-| --- | --- | --- |
-| Черновик новой задачи | Текст, набранный и брошенный в первый момент, до того как скрипт страницы подключил обработчики, не сохраняется. Нужна синхронная отметка владельца или сохранение из `page-token.js` | Нужна схема привязки черновика без асинхронного хеширования |
-| DNS аватара | Поиск ограничен бюджетом 5 с, но число параллельных запросов не ограничено | Низкий риск на учебном стенде с одним пользователем |
-| Журнал безопасности | Каждый запрос сброса для неизвестного email добавляет строку, политики хранения нет | Нужно правило хранения для всего журнала, а не только для сбросов |
+| Тема | Как закрыт |
+| --- | --- |
+| Черновик новой задачи | `page-token.js` сохраняет черновик с первого нажатия; отметка владельца — синхронный 64-битный хеш (UI-13) |
+| DNS аватара | Не больше двух поисков одновременно, короткая очередь, 503 с `Retry-After` при её заполнении (FR-13.5) |
+| Журнал безопасности | 90 дней и не больше 100 000 строк (FR-22.5) |

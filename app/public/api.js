@@ -5,16 +5,7 @@ export const TOKEN_KEY = 'taskflow.token';
 // and shown only while the same token is in use; a login or logout in this tab also drops it.
 export const DRAFT_KEY = 'taskflow:new-task-draft';
 
-/**
- * The draft's owner mark: SHA-256 of the whole token, so nothing of the token can be read back from
- * it and two logins never share one. Null where Web Crypto is unavailable (plain HTTP on another
- * host): drafts are then not kept at all rather than kept unbound.
- */
-export async function draftOwner(token) {
-  if (!token || !crypto.subtle) return null;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+// page-token.js saves the draft (window.taskflowDraft); its owner mark is computed there.
 
 export const session = {
   get token() {

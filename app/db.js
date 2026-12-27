@@ -99,6 +99,7 @@ db.exec(`
     details  TEXT NOT NULL DEFAULT '{}'
   );
   CREATE INDEX IF NOT EXISTS audit_log_type ON audit_log (type);
+  CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log (at);
 `);
 
 export const rowToUser = (row) =>

@@ -370,3 +370,30 @@ test('text typed before the page script loads stays with the user who opened the
   await expect(tab1.getByText(`Signed in as ${second.username}`)).toBeVisible();
   await expect(tab1.getByLabel('Title', { exact: true })).toHaveValue('');
 });
+
+test('text typed before the page script is ready is still kept as the draft (UI-13)', async ({
+  page,
+  freshUser: { api },
+  signIn,
+}) => {
+  await signIn(page, api.authToken!);
+  // A slow network holds the page module: the form is on screen, its handlers are not attached yet.
+  let releaseModule!: () => void;
+  const held = new Promise<void>((resolve) => (releaseModule = resolve));
+  await page.route('**/api.js', async (route) => {
+    await held;
+    // The navigation below may have cancelled the held request already.
+    await route.continue().catch(() => {});
+  });
+  await page.goto('/tasks.html', { waitUntil: 'commit' });
+  await page.getByLabel('Title', { exact: true }).fill('Typed in the first second');
+  await page.getByLabel('Tags', { exact: true }).fill('early');
+
+  // The user leaves before the script ever runs, then opens the list again.
+  await page.goto('/tasks.html', { waitUntil: 'commit' });
+  releaseModule();
+
+  await expect(page.getByRole('button', { name: 'Add task' })).toBeEnabled();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Typed in the first second');
+  await expect(page.getByLabel('Tags', { exact: true })).toHaveValue('early');
+});

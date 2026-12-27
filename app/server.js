@@ -12,7 +12,7 @@ import { pagePolicy } from './csp.js';
 import { db, rowToTask, rowToUser } from './db.js';
 import { checkLength, isBlank } from './public/text.js';
 import { isCalendarDate, isOverdue, isTimeZone, todayIn } from './public/dates.js';
-import { checkAttachment, contentDisposition, createUploadDir, displayName, fetchImage, ImageError, sniff, stripJpegMetadata } from './files.js';
+import { checkAttachment, contentDisposition, createUploadDir, displayName, BusyError, fetchImage, ImageError, sniff, stripJpegMetadata } from './files.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const PUBLIC_DIR = fileURLToPath(new URL('./public/', import.meta.url));
@@ -210,13 +210,21 @@ export const AUDIT_TYPES = [
   'admin_access_denied',
 ];
 
+// FR-22.5: the log keeps 90 days and at most AUDIT_MAX_ROWS rows (100 000 by default), so a flood
+// of requests (password resets for made-up e-mails, failed logins) cannot grow it without end.
+const AUDIT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const AUDIT_MAX_ROWS = Math.max(1, Number(process.env.AUDIT_MAX_ROWS) || 100_000);
+const AUDIT_AGE_CHECK_MS = 60 * 60 * 1000;
+let auditAgeCheckedAt = -Infinity;
+
 /**
  * Writes one security event. Callers pass only known safe fields: never a password, a token
  * or a request body. The e-mail is what the client typed, so it is cut to a sane length.
  */
 function audit(type, req, { actorId = null, userId = null, email = null, details = {} } = {}) {
-  db.prepare('INSERT INTO audit_log (at, type, actor_id, user_id, email, ip, details) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-    new Date().toISOString(),
+  const now = Date.now();
+  const { lastInsertRowid } = db.prepare('INSERT INTO audit_log (at, type, actor_id, user_id, email, ip, details) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    new Date(now).toISOString(),
     type,
     actorId,
     userId,
@@ -224,6 +232,13 @@ function audit(type, req, { actorId = null, userId = null, email = null, details
     req.socket.remoteAddress ?? null,
     JSON.stringify(details),
   );
+  // Rows are numbered in order of writing: the cap drops the oldest by number, which is cheap.
+  db.prepare('DELETE FROM audit_log WHERE id <= ?').run(Number(lastInsertRowid) - AUDIT_MAX_ROWS);
+  // Age is checked at most once an hour; the first write after a start checks at once.
+  if (now - auditAgeCheckedAt >= AUDIT_AGE_CHECK_MS) {
+    auditAgeCheckedAt = now;
+    db.prepare('DELETE FROM audit_log WHERE at < ?').run(new Date(now - AUDIT_RETENTION_MS).toISOString());
+  }
 }
 
 const auditRow = (row) => ({
@@ -783,6 +798,10 @@ async function handleApi(req, res, url) {
         });
       } catch (err) {
         if (err instanceof ImageError) return fail(res, 422, err.message, 'url');
+        if (err instanceof BusyError) {
+          res.setHeader('Retry-After', '5');
+          return fail(res, 503, err.message, 'url');
+        }
         throw err;
       }
       // [SEC-07b] The type is taken from the remote Content-Type header instead of the bytes. A08:2025, API10:2023, CWE-345

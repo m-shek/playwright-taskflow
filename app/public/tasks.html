@@ -93,7 +93,7 @@
     </dialog>
 
     <script type="module">
-      import { api, session, DRAFT_KEY, TOKEN_KEY, draftOwner, showError, enabledBugs, markReady } from '/api.js';
+      import { api, session, DRAFT_KEY, TOKEN_KEY, showError, enabledBugs, markReady } from '/api.js';
       import { countChars, checkLength } from '/text.js';
       import { daysBetween, isOverdue, todayIn } from '/dates.js';
 
@@ -177,12 +177,10 @@
         return true;
       }
       addEventListener('storage', (event) => (event.key === TOKEN_KEY || event.key === null) && userChanged());
-      const shownFor = await draftOwner(pageToken);
-      const saveDraft = () =>
-        userChanged() ||
-        (shownFor && sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ owner: shownFor, values: Object.fromEntries(new FormData(form)) })));
-      form.addEventListener('input', saveDraft);
-      form.addEventListener('change', saveDraft);
+      // page-token.js saves the draft on every edit from the first moment; here a change of user is handled.
+      const shownFor = window.taskflowDraft?.owner ?? null;
+      form.addEventListener('input', userChanged);
+      form.addEventListener('change', userChanged);
       function restoreDraft(fromHistory) {
         // [FN-12] The form is reset to defaults when the page is shown again: Back loses what was typed. Lost input
         if (bugs.includes('FN-12')) form.reset();

@@ -117,6 +117,46 @@ export function contentDisposition(name, { inline = false } = {}) {
 // ---------- fetching an image by URL (FR-13.3) ----------
 
 export class ImageError extends Error {}
+/** Too many avatar host lookups at once: the client should retry later (503). */
+export class BusyError extends Error {}
+
+// dns.lookup runs on libuv's thread pool (four threads by default), which also serves scrypt and file
+// access. A lookup that outlives the request's time budget keeps its thread, so slow hosts could
+// otherwise stall sign-ins and uploads. At most two lookups run at once; a slot is freed only when the
+// lookup itself ends, not when the request gives up on it. Others wait in a short queue within their
+// own time budget; a request that gets no slot in time, or finds the queue full, is told to retry.
+export const DNS_MAX_IN_FLIGHT = 2;
+export const DNS_MAX_WAITING = 20;
+let dnsInFlight = 0;
+const dnsWaiting = [];
+const busy = () => new BusyError('Too many avatar downloads at once, try again shortly');
+
+function releaseDnsSlot() {
+  const next = dnsWaiting.shift();
+  if (next) next();
+  else dnsInFlight -= 1;
+}
+
+async function limitedLookup(host, waitMs) {
+  if (dnsInFlight >= DNS_MAX_IN_FLIGHT) {
+    if (dnsWaiting.length >= DNS_MAX_WAITING) throw busy();
+    await new Promise((resolve, reject) => {
+      const grant = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        dnsWaiting.splice(dnsWaiting.indexOf(grant), 1);
+        reject(busy());
+      }, waitMs);
+      dnsWaiting.push(grant);
+    });
+  } else {
+    dnsInFlight += 1;
+  }
+  // The slot is handed over or released only when the lookup really ends.
+  return lookup(host, { all: true, verbatim: true }).finally(releaseDnsSlot);
+}
 
 // Loopback, private, link-local (cloud metadata), shared, documentation, multicast and reserved ranges.
 // Separate lists: a BlockList also matches IPv4 addresses against IPv6 rules such as
@@ -174,11 +214,11 @@ export async function fetchImage(rawUrl, { checkAddress, trustedOrigin, maxBytes
     let dnsTimer;
     try {
       records = await Promise.race([
-        lookup(host, { all: true, verbatim: true }),
+        limitedLookup(host, timeoutMs),
         new Promise((_, reject) => { dnsTimer = setTimeout(() => reject(timedOut()), timeoutMs); }),
       ]);
     } catch (err) {
-      throw err instanceof ImageError ? err : new ImageError('Avatar host could not be resolved');
+      throw err instanceof ImageError || err instanceof BusyError ? err : new ImageError('Avatar host could not be resolved');
     } finally {
       clearTimeout(dnsTimer);
     }
