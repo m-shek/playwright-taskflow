@@ -9,6 +9,7 @@ test.use({
   channel: 'chromium',
   launchOptions: { ignoreDefaultArgs: ['--disable-back-forward-cache'] },
 });
+test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium-only setup: full Chromium with its back/forward cache switched on');
 
 /** Logs every pageshow of the task list (from the cache or not) in sessionStorage, which outlives reloads. */
 const trackRestore = (page: Page) =>

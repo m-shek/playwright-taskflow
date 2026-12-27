@@ -11,6 +11,10 @@
 //   3. it is the detector of a planted defect whose catalog row names the requirement
 //      (docs/bug-catalog.md, "Feature" column): in secure mode a detector asserts the correct behaviour.
 // A bare section ID such as "FR-19" counts for none of its sub-requirements: tag the tests instead.
+//
+// A requirement that names several cases (roles, for example) can be split into parts in PARTS.
+// A test then names its part in the tag: `{ tag: '@FR-17.5:editor' }`. `--grep @FR-17.5` still
+// selects every test of the requirement, and --check fails while a part has no test.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -24,11 +28,15 @@ const ID = String.raw`(?:FR-\d+\.\d+|UI-\d+|NFR-\d+)`;
 /** Requirements checked without a Playwright test, and how. Keep this list short and honest. */
 const NOT_AUTOMATED = {
   'FR-10.1': ['code review + CI', 'package.json has no database dependency; CI runs on a clean install', 'ревью кода и CI', 'в package.json нет зависимости от СУБД; CI ставит всё с нуля'],
-  'FR-10.2': ['CI', 'every server the tests start runs on DB_PATH=:memory: (the default); a file path is not exercised', 'CI', 'все серверы в тестах работают с DB_PATH=:memory: (по умолчанию); путь к файлу не проверяется'],
   'NFR-1': ['code review', 'scrypt with a per-user salt and timingSafeEqual in app/server.js; timing is not measurable in a test', 'ревью кода', 'scrypt с солью на пользователя и timingSafeEqual в app/server.js; время в тесте не измерить'],
   'NFR-5': ['CI', 'the suite starts the app with one command, `node app/server.js`, on a clean runner', 'CI', 'набор запускает приложение одной командой `node app/server.js` на чистой машине'],
   'NFR-6': ['not measured', 'response time is not asserted: shared CI runners make it flaky (spec 1.0, section 6)', 'не измеряется', 'время ответа не проверяется: на общих машинах CI это нестабильно (ТЗ 1.0, раздел 6)'],
-  'NFR-7': ['CI', 'the ui and bugs projects run in Chromium (playwright.config.ts)', 'CI', 'проекты ui и bugs идут в Chromium (playwright.config.ts)'],
+  'NFR-7': ['CI', 'the regular run and the defect detectors use Chromium; the UI suite also runs in Firefox and WebKit (CI job cross-browser)', 'CI', 'обычный прогон и детекторы дефектов идут в Chromium; набор UI также проходит в Firefox и WebKit (задание CI cross-browser)'],
+};
+
+/** Requirements split into parts, each part [English name, Russian name]; every part needs a test. */
+const PARTS = {
+  'FR-17.5': [['owner', 'владелец'], ['editor', 'редактор']],
 };
 
 function halves(file) {
@@ -103,13 +111,23 @@ function build() {
   const defects = defectRequirements();
   const tests = listTests();
   const byReq = new Map(requirements.map((r) => [r.id, []]));
+  const byPart = new Map(Object.entries(PARTS).map(([id, parts]) => [id, new Map(parts.map(([part]) => [part, 0]))]));
   const unknownTags = new Set();
+  for (const id of Object.keys(PARTS)) if (!known.has(id)) unknownTags.add(`${id} (PARTS in scripts/traceability.mjs)`);
 
   for (const test of tests) {
     const ids = new Set();
     for (const tag of test.tags) {
-      const id = tag.replace(/^@/, '');
-      if (new RegExp(`^${ID}$`).test(id)) known.has(id) ? ids.add(id) : unknownTags.add(`${id} (${test.file}:${test.line})`);
+      // The JSON list gives tags without the leading "@".
+      const m = tag.match(new RegExp(`^@?(${ID})(?::(.+))?$`));
+      if (!m) continue;
+      const [, id, part] = m;
+      const parts = byPart.get(id);
+      if (!known.has(id) || (part && !parts?.has(part))) unknownTags.add(`${tag.replace(/^@/, '')} (${test.file}:${test.line})`);
+      else {
+        ids.add(id);
+        if (part) parts.set(part, parts.get(part) + 1);
+      }
     }
     for (const m of test.title.matchAll(new RegExp(`\\b${ID}\\b`, 'g'))) if (known.has(m[0])) ids.add(m[0]);
     const detector = test.file.match(/^tests\/bugs\/((?:SEC|FN)-\d+[a-z]?)\.spec\.ts$/)?.[1];
@@ -121,10 +139,13 @@ function build() {
     const found = byReq.get(r.id);
     const files = [...new Set(found.map((t) => t.file))].sort();
     const manual = NOT_AUTOMATED[r.id];
-    return { ...r, count: found.length, files, manual };
+    const parts = PARTS[r.id]?.map(([en, ru]) => ({ en, ru, count: byPart.get(r.id).get(en) }));
+    return { ...r, count: found.length, files, manual, parts };
   });
   return { rows, tests, unknownTags: [...unknownTags] };
 }
+
+const isPartial = (r) => Boolean(r.parts?.some((p) => p.count === 0));
 
 function fileLinks(files) {
   return files.map((f) => `[${f.replace(/^tests\//, '')}](../${f})`).join(', ');
@@ -134,6 +155,7 @@ function render({ rows, tests }) {
   const automated = rows.filter((r) => r.count > 0).length;
   const manual = rows.filter((r) => r.count === 0 && r.manual).length;
   const gaps = rows.filter((r) => r.count === 0 && !r.manual);
+  const partial = rows.filter(isPartial).length;
   const table = (lang) => {
     const head =
       lang === 'en'
@@ -149,7 +171,10 @@ function render({ rows, tests }) {
           : lang === 'en'
             ? '**not covered**'
             : '**не покрыто**';
-      return `| ${r.id} | ${r.spec} | ${lang === 'en' ? r.en : r.ru} | ${r.count} | ${where} |`;
+      const parts = r.parts
+        ? ` (${lang === 'en' ? 'parts' : 'части'}: ${r.parts.map((p) => `${lang === 'en' ? p.en : p.ru} ${p.count}`).join(' · ')})`
+        : '';
+      return `| ${r.id} | ${r.spec} | ${lang === 'en' ? r.en : r.ru} | ${r.count} | ${where}${parts} |`;
     });
     return [head, ...lines].join('\n');
   };
@@ -166,6 +191,7 @@ Generated by \`npm run traceability\` from the test list; do not edit by hand. C
 | Requirements in [spec 1.0](requirements.md) and [spec 2.0](requirements-v2.md) | ${rows.length} |
 | Checked by automated tests | ${automated} |
 | Checked another way (reason in the table) | ${manual} |
+| Partly covered: a part of the requirement has no test | ${partial} |
 | Not covered | ${gaps.length} |
 | Playwright tests | ${tests.length} |
 
@@ -174,6 +200,8 @@ Generated by \`npm run traceability\` from the test list; do not edit by hand. C
 1. A tag on the test or its group: \`test('…', { tag: '@FR-11.2' }, …)\`. Run all tests of one requirement with \`npx playwright test --grep @FR-11.2\`.
 2. The requirement ID in the title: \`Password change (FR-13.2)\`.
 3. The detector of a planted defect: the [defect catalog](bug-catalog.md) names the requirement each defect breaks, and in secure mode the detector asserts the correct behaviour.
+
+A requirement that names several cases can be split into parts (\`PARTS\` in \`scripts/traceability.mjs\`); a test names its part in the tag, \`@FR-17.5:editor\`. The table shows the number of tests per part, and the check fails while a part has none.
 
 "Tests" counts test cases, so a parameterised group counts once per case. A count is not a quality grade: what each test checks is in the test itself and in the [checklists](checklists/README.md).
 
@@ -195,6 +223,7 @@ ${table('en')}
 | Требований в [ТЗ 1.0](requirements.md#ru) и [ТЗ 2.0](requirements-v2.md#ru) | ${rows.length} |
 | Проверяются автотестами | ${automated} |
 | Проверяются иначе (причина в таблице) | ${manual} |
+| Покрыто частично: у части требования нет теста | ${partial} |
 | Не покрыто | ${gaps.length} |
 | Тестов Playwright | ${tests.length} |
 
@@ -203,6 +232,8 @@ ${table('en')}
 1. Тег у теста или группы: \`test('…', { tag: '@FR-11.2' }, …)\`. Все тесты одного требования: \`npx playwright test --grep @FR-11.2\`.
 2. Номер требования в названии: \`Password change (FR-13.2)\`.
 3. Детектор встроенного дефекта: в [каталоге дефектов](bug-catalog.md#ru) указано, какое требование нарушает каждый дефект, а в защищённом режиме детектор проверяет правильное поведение.
+
+Требование, в котором названо несколько случаев, можно разделить на части (\`PARTS\` в \`scripts/traceability.mjs\`); тест называет свою часть в теге: \`@FR-17.5:editor\`. Таблица показывает число тестов по каждой части, а проверка падает, пока у части нет теста.
 
 «Тестов» — это число тест-кейсов: параметризованная группа считается по каждому случаю. Число не оценка качества: что именно проверяет тест, видно в самом тесте и в [чек-листах](checklists/README.md#ru).
 
@@ -216,10 +247,15 @@ const result = build();
 const doc = render(result);
 const gaps = result.rows.filter((r) => r.count === 0 && !r.manual);
 const stale = result.rows.filter((r) => r.count > 0 && r.manual);
+const partial = result.rows.filter(isPartial);
 
 if (process.argv.includes('--check')) {
   const problems = [];
   if (gaps.length) problems.push(`No test and no reason: ${gaps.map((r) => r.id).join(', ')}`);
+  if (partial.length) {
+    const missing = partial.map((r) => `${r.id} (${r.parts.filter((p) => !p.count).map((p) => p.en).join(', ')})`);
+    problems.push(`Parts without a test: ${missing.join('; ')}`);
+  }
   if (stale.length) problems.push(`Now tested, remove from NOT_AUTOMATED: ${stale.map((r) => r.id).join(', ')}`);
   if (result.unknownTags.length) problems.push(`Tags that name no requirement: ${result.unknownTags.join(', ')}`);
   const current = readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n');
