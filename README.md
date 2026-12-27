@@ -6,7 +6,7 @@
 
 **At a glance**
 
-- **611 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request; the UI suite also runs in Firefox and WebKit.
+- **616 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request; the UI suite also runs in Firefox and WebKit.
 - **Every requirement traced to its tests**: 119 of 124 requirements of the three specifications are checked by automated tests, the other 5 by code review or CI with the reason stated; CI fails when a requirement, or a named part of one, loses its last test ([traceability](docs/traceability.md)).
 - **Code coverage of the app under test**, measured during the regular run: server and page code, with minimum thresholds in CI ([server](https://m-shek.github.io/playwright-taskflow/coverage/server/index.html), [pages](https://m-shek.github.io/playwright-taskflow/coverage/pages/index.html)).
 - **Manual checklists** for smoke and regression passes, adding a planted defect, test-design techniques and pull requests ([checklists](docs/checklists/README.md)).
@@ -122,7 +122,7 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | API: export | 4 | CSV headers and BOM, own tasks only, quoting and Cyrillic round trip |
 | Server and robustness | 16 | Routes, methods, traversal, body limit, tied timestamps, invalid Host header, huge page numbers, Unicode username uniqueness |
 | UI | 70 | Auth, password reset, attachments, the share dialog (focus, Esc, inert page, 375 px), every page under CSP with injected markup blocked, due dates and summary, the new-task draft (with a real back/forward cache restore), edit conflicts, the task page bound to the session it was opened with, tasks, sharing between two browsers, comments and markup, search via URL, CSV download, pagination, a label for every form field on every page, a revoked stored token sends the user to log in, the due date by role (an editor changes it, a viewer cannot), text typed before the page script loads is kept as the draft |
-| UI: kanban board | 10 | Link from the task list and what a card shows, mouse dragging, the keyboard "Move to" dialog, the move announcement and focus, column counters and the full mark, 375 px with touch dragging, rollback after a network failure or a refusal, fast moves in order, ticking done in the list moves the card |
+| UI: kanban board | 15 | Link from the task list and what a card shows, mouse dragging, the keyboard "Move to" dialog, the move announcement and focus, column counters and the full mark, 375 px with touch dragging, rollback after a network failure or a refusal, fast moves in order, ticking done in the list moves the card, columns added, renamed, limited and deleted on the page, logout and an expired session |
 | Real findings | 38 | Invisible text, visible-character limits, long words, target size, filters in the URL, deep links after login with open-redirect guards, delete confirmation, client and server limits in sync |
 | Independent review (Codex) | 26 | Races with revocation, blocking and deletion; encoded redirects; inert HTML everywhere; tag and username counters; Escape in dialogs; layout at 375 px; multi-digit pages |
 | Independent review of stage 3 (Codex) | 17 | Exact expiry boundaries on a server with a controlled clock (JWT 8 h, reset link 30 min, lock 15 min), only HS256 even with a valid HMAC, concurrent reset confirmations, X-Forwarded-For cannot bypass the lock, malformed bodies, pending password change after logout, reset or another change |
@@ -133,7 +133,7 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-611 Playwright tests in total, plus 10 Node.js tests for defect report verdicts (`npm run test:report`). `npm run test:cross-browser` runs the UI suite in Firefox and WebKit (233 tests; 4 Chromium-only back/forward cache tests are skipped there).
+616 Playwright tests in total, plus 10 Node.js tests for defect report verdicts (`npm run test:report`). `npm run test:cross-browser` runs the UI suite in Firefox and WebKit (233 tests; 4 Chromium-only back/forward cache tests are skipped there).
 
 ### Requirements and code coverage
 
@@ -286,7 +286,7 @@ docs/                  requirements, traceability, checklists, defect catalogue,
 
 **Коротко**
 
-- **611 тестов Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request; набор UI проходит также в Firefox и WebKit.
+- **616 тестов Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request; набор UI проходит также в Firefox и WebKit.
 - **Каждое требование связано с тестами**: 119 из 124 требований трёх спецификаций проверяются автотестами, остальные 5 — ревью кода или CI, с объяснением; CI падает, если у требования или у названной его части не осталось ни одного теста ([трассировка](docs/traceability.md#ru)).
 - **Покрытие кода тестируемого приложения** замеряется в обычном прогоне: код сервера и страниц, с минимальными порогами в CI ([сервер](https://m-shek.github.io/playwright-taskflow/coverage/server/index.html), [страницы](https://m-shek.github.io/playwright-taskflow/coverage/pages/index.html)).
 - **Ручные чек-листы**: smoke и регрессия, добавление встроенного дефекта, техники тест-дизайна и pull request ([чек-листы](docs/checklists/README.md#ru)).
@@ -402,7 +402,7 @@ npm run test:hunt -- SEC-04    # только один дефект
 | API: экспорт | 4 | Заголовки CSV и BOM, только свои задачи, кавычки и кириллица без потерь |
 | Сервер и устойчивость | 16 | Маршруты, методы, выход за public, лимит тела, равные даты, неверный Host, огромные номера страниц, уникальность имён с Unicode |
 | UI | 70 | Вход, сброс пароля, вложения, окно доступа (фокус, Esc, неактивный фон, 375 px), все страницы под CSP и блокировка внедрённой разметки, сроки и сводка, черновик новой задачи (с настоящим возвратом из кэша страниц), конфликты правок, страница задачи привязана к сессии, с которой открыта, задачи, совместная работа в двух браузерах, комментарии и разметка, поиск по ссылке, скачивание CSV, пагинация, подпись у каждого поля формы на каждой странице, отозванный сохранённый токен отправляет на вход, срок по ролям (редактор меняет, читатель не может), текст, набранный до загрузки скрипта страницы, сохраняется в черновике |
-| UI: канбан-доска | 10 | Ссылка из списка задач и содержимое карточки, перетаскивание мышью, диалог «Move to» с клавиатуры, объявление о переносе и фокус, счётчики колонок и отметка full, 375 px и перетаскивание касанием, откат после обрыва сети или отказа, быстрые переносы по порядку, отметка выполнения в списке переносит карточку |
+| UI: канбан-доска | 15 | Ссылка из списка задач и содержимое карточки, перетаскивание мышью, диалог «Move to» с клавиатуры, объявление о переносе и фокус, счётчики колонок и отметка full, 375 px и перетаскивание касанием, откат после обрыва сети или отказа, быстрые переносы по порядку, отметка выполнения в списке переносит карточку, колонки добавляются, переименовываются, ограничиваются и удаляются на странице, выход и истёкшая сессия |
 | Реальные находки | 38 | Невидимый текст, лимиты в видимых символах, длинные слова, размер цели, фильтры в адресе, возврат после входа с защитой от открытого редиректа, подтверждение удаления, согласованные лимиты клиента и сервера |
 | Независимое ревью (Codex) | 26 | Гонки с отзывом прав, блокировкой и удалением; кодированные редиректы; HTML везде как текст; счётчики тегов и имени; Escape в диалогах; вёрстка на 375 px; многозначные номера страниц |
 | Независимое ревью этапа 3 (Codex) | 17 | Точные границы сроков на сервере с управляемыми часами (JWT 8 ч, ссылка сброса 30 мин, блокировка 15 мин), только HS256 даже при верной подписи, параллельное подтверждение сброса, обход блокировки через X-Forwarded-For невозможен, испорченные тела запросов, ожидающая смена пароля после выхода, сброса или другой смены |
@@ -413,7 +413,7 @@ npm run test:hunt -- SEC-04    # только один дефект
 | Режим дефектов | 11 | Точный набор дефектов, детектор на каждый дефект, полоса на шести страницах, привязка к 127.0.0.1, неизвестные ID |
 | Подготовка | 1 | Вход и сохранение состояния браузера |
 
-Всего 611 тестов Playwright и 10 тестов Node.js для результатов витрины (`npm run test:report`). `npm run test:cross-browser` прогоняет набор UI в Firefox и WebKit (233 теста; 4 теста кэша страниц, рассчитанные только на Chromium, там пропускаются).
+Всего 616 тестов Playwright и 10 тестов Node.js для результатов витрины (`npm run test:report`). `npm run test:cross-browser` прогоняет набор UI в Firefox и WebKit (233 теста; 4 теста кэша страниц, рассчитанные только на Chromium, там пропускаются).
 
 ### Покрытие требований и кода
 

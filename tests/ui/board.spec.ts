@@ -204,3 +204,81 @@ test('ticking a task done in the list puts its card in Done on the board', { tag
 
   await expect(card(column(page, 'Done'), task.title)).toBeVisible();
 });
+
+test.describe('columns on the page (FR-25.1–25.3)', () => {
+  test('a column is added, renamed and given a WIP limit from the board', { tag: '@FR-25.2' }, async ({ page, freshUser: { api }, signIn }) => {
+    await openBoard(page, api, signIn);
+
+    await page.getByLabel('Column name', { exact: true }).fill('  Review  ');
+    await page.getByRole('button', { name: 'Add column' }).click();
+    await expect(page.getByTestId('announcer')).toHaveText('Added column Review');
+    await expect(page.getByLabel('Column name', { exact: true })).toHaveValue('');
+
+    const review = column(page, 'Review');
+    await review.getByText('Settings for Review').click();
+    await review.getByLabel('Name', { exact: true }).fill('Code review');
+    await review.getByLabel('WIP limit (empty for none)').fill('2');
+    await review.getByRole('button', { name: 'Save column' }).click();
+
+    await expect(page.getByTestId('announcer')).toHaveText('Saved column Code review');
+    await expect(column(page, 'Code review').getByTestId('column-count')).toHaveText('0 / 2');
+    const saved = (await api.board()).columns.find((c) => c.name === 'Code review');
+    expect(saved?.wipLimit).toBe(2);
+  });
+
+  test('a bad name is refused next to the form, both when adding and when renaming', { tag: '@FR-25.1' }, async ({ page, freshUser: { api }, signIn }) => {
+    await openBoard(page, api, signIn);
+
+    await page.getByLabel('Column name', { exact: true }).fill('To do');
+    await page.getByRole('button', { name: 'Add column' }).click();
+    await expect(page.locator('#column-error')).toHaveText('A column with this name already exists');
+
+    const progress = column(page, 'In progress');
+    await progress.getByText('Settings for In progress').click();
+    await progress.getByLabel('Name', { exact: true }).fill('');
+    await progress.getByRole('button', { name: 'Save column' }).click();
+    await expect(progress.getByRole('alert')).toHaveText('Column name is required');
+  });
+
+  test('a column with a card is not deleted and says why; an empty one is', { tag: '@FR-25.3' }, async ({ page, freshUser: { api }, signIn }) => {
+    const task = await api.task({ title: uniqueTitle('Keeps column') });
+    const progress = await api.column('In progress');
+    expect((await api.moveCard(task.id, { columnId: progress.id, index: 0 })).status()).toBe(200);
+    expect((await api.addColumn({ name: 'Later' })).status()).toBe(201);
+    await openBoard(page, api, signIn);
+
+    const busy = column(page, 'In progress');
+    await busy.getByText('Settings for In progress').click();
+    await busy.getByRole('button', { name: 'Delete column' }).click();
+    await expect(busy.getByRole('alert')).toHaveText('The column has 1 card: move it to another column first');
+    await expect(card(busy, task.title)).toBeVisible();
+
+    const later = column(page, 'Later');
+    await later.getByText('Settings for Later').click();
+    await later.getByRole('button', { name: 'Delete column' }).click();
+    await expect(page.getByTestId('announcer')).toHaveText('Deleted column Later');
+    await expect(column(page, 'Later')).toHaveCount(0);
+    // The done column offers no delete button at all.
+    const done = column(page, 'Done');
+    await done.getByText('Settings for Done').click();
+    await expect(done.getByRole('button', { name: 'Delete column' })).toBeHidden();
+  });
+});
+
+test('logging out from the board ends the session', { tag: '@UI-15' }, async ({ page, freshUser: { api }, signIn }) => {
+  await openBoard(page, api, signIn);
+
+  await page.getByRole('button', { name: 'Log out' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+  expect((await api.boardResponse()).status()).toBe(401);
+});
+
+test('a board opened with an expired session goes to the login page', { tag: '@UI-15' }, async ({ page, signIn }) => {
+  await signIn(page, 'expired-or-forged-token');
+
+  await page.goto('/board.html');
+
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('taskflow.token'))).toBeNull();
+});

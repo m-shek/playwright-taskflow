@@ -16,7 +16,7 @@ Updated: **2026-12-27**. PR #12–#17 are merged into `main`. The kanban board (
 | Failures and fast moves (K3) | A failed move (network, 409, 5xx) reloads the board from the server with a message; moves of one card are queued, so the last choice wins. Defects FN-22, FN-23, FN-28 (59 in total), 4 more UI tests |
 | Traceability | Reads spec 3.0; `IN_PROGRESS` in `scripts/traceability.mjs` lists requirements of stages not built yet (empty now) |
 
-Author self-check on Windows: typecheck passed; regular suite with coverage **611 passed**; hunt and isolation for all 59 IDs; Firefox/WebKit 247 passed, 4 skipped; MCP 26 and report 10 tests passed; links and traceability checks passed (124 requirements: 119 automated, 5 another way).
+Author self-check on Windows: typecheck passed; regular suite with coverage **616 passed** (pages 84.6% lines, 73.3% branches, above the 84/73 minimum); hunt and isolation for all 59 IDs; Firefox/WebKit 247 passed, 4 skipped; MCP 26 and report 10 tests passed; links and traceability checks passed (124 requirements: 119 automated, 5 another way).
 
 ## Backlog after the December review (PR #17, merged)
 
@@ -134,7 +134,7 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 | Сбои и быстрые переносы (K3) | Неудачный перенос (сеть, 409, 5xx) перезагружает доску с сервера и показывает сообщение; переносы одной карточки идут в очереди, поэтому побеждает последний выбор. Дефекты FN-22, FN-23, FN-28 (всего 59), ещё 4 UI-теста |
 | Трассировка | Читает ТЗ 3.0; `IN_PROGRESS` в `scripts/traceability.mjs` перечисляет требования ещё не сделанных этапов (сейчас пуст) |
 
-Самопроверка автором на Windows: typecheck пройден; обычный набор с покрытием — **611 прошли**; охота и изоляция по всем 59 ID; Firefox/WebKit — 247 прошли, 4 пропущены; тесты MCP (26) и витрины (10) прошли; проверки ссылок и трассировки пройдены (124 требования: 119 автотестами, 5 иначе).
+Самопроверка автором на Windows: typecheck пройден; обычный набор с покрытием — **616 прошли** (страницы: 84,6% строк, 73,3% ветвей, выше минимума 84/73); охота и изоляция по всем 59 ID; Firefox/WebKit — 247 прошли, 4 пропущены; тесты MCP (26) и витрины (10) прошли; проверки ссылок и трассировки пройдены (124 требования: 119 автотестами, 5 иначе).
 
 ## Бэклог после декабрьского ревью (PR #17, слит)
 
