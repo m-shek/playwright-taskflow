@@ -137,6 +137,13 @@ function ownColumn(ownerId, columnId) {
   return column;
 }
 
+/** WIP check for a move; `via` says which control the page used (drag or menu). */
+function checkMoveWip(target, from, body) {
+  // [FN-25] The limit is checked for moves made by dragging, not for the "Move to" menu. Limit bypassed through a second path
+  if (bug('FN-25') && body?.via === 'menu') return;
+  checkWip(target, from);
+}
+
 /** The column a card is moved into: it must be on the task owner's board (FR-26.2). */
 function targetColumn(task, body) {
   // [SEC-20] The column is looked up by id alone, not on the task owner's board. A01:2025, API1:2023, CWE-639
@@ -160,7 +167,7 @@ export function moveCard(task, body) {
     const index = body?.index;
     if (!Number.isInteger(index) || index < 0 || index > others.length)
       throw new BoardError(422, `index must be a whole number from 0 to ${others.length}`, 'index');
-    checkWip(target, from);
+    checkMoveWip(target, from, body);
     others.splice(index, 0, task.id);
     renumber(target.id, others);
     if (from !== target.id) renumber(from, cardIds(from).filter((id) => id !== task.id));
@@ -179,7 +186,7 @@ export async function moveCardRacy(task, body) {
   const target = targetColumn(task, body);
   const from = db.prepare('SELECT column_id FROM tasks WHERE id = ?').get(task.id).column_id;
   const position = cardIds(target.id).filter((id) => id !== task.id).length;
-  checkWip(target, from);
+  checkMoveWip(target, from, body);
   await new Promise((resolve) => setTimeout(resolve, 50));
   db.prepare('UPDATE tasks SET column_id = ?, position = ?, done = ?, version = version + 1 WHERE id = ?').run(
     target.id, position, target.is_done === 1 ? 1 : 0, task.id,

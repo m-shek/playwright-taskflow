@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Board · TaskFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header>
+      <span class="brand">TaskFlow</span>
+      <span>
+        <span id="current-user"></span>
+        <button type="button" class="secondary" id="logout">Log out</button>
+      </span>
+    </header>
+    <main>
+      <nav class="page-nav" aria-label="Main">
+        <a href="/tasks.html">My tasks</a>
+        <a href="/board.html" aria-current="page">Board</a>
+      </nav>
+      <h1>Board</h1>
+      <p class="alert" role="alert" id="board-error" hidden></p>
+      <!-- UI-17: every move is announced here. -->
+      <p class="visually-hidden" role="status" aria-live="polite" id="announcer" data-testid="announcer"></p>
+      <div class="board" id="board" data-testid="board" aria-busy="true"></div>
+
+      <section class="card">
+        <h2>Add a column</h2>
+        <p class="alert" role="alert" id="column-error" hidden></p>
+        <form autocomplete="off" id="column-form" novalidate>
+          <div class="field">
+            <label for="column-name">Column name</label>
+            <input id="column-name" name="name" maxlength="200" />
+          </div>
+          <button type="submit" disabled data-enable-when-ready>Add column</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- UI-16: the alternative to dragging, usable from the keyboard. -->
+    <dialog id="move-dialog" aria-labelledby="move-title">
+      <h2 id="move-title">Move card</h2>
+      <form id="move-form" method="dialog" novalidate>
+        <div class="field">
+          <label for="move-column">Column</label>
+          <select id="move-column"></select>
+        </div>
+        <div class="field">
+          <label for="move-position">Position</label>
+          <select id="move-position"></select>
+        </div>
+        <div class="actions">
+          <button type="button" class="secondary" id="move-cancel">Cancel</button>
+          <button type="submit" id="move-ok">Move</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module">
+      import { api, session, showError, enabledBugs, markReady } from '/api.js';
+      import { isOverdue, todayIn } from '/dates.js';
+
+      if (!session.token) location.replace('/');
+      const bugs = await enabledBugs;
+      const boardEl = document.getElementById('board');
+      const boardError = document.getElementById('board-error');
+      const announcer = document.getElementById('announcer');
+      let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      /** The board as the page last knew it: { columns: [{ id, name, wipLimit, done, cards: [task] }] }. */
+      let board = { columns: [] };
+
+      const announce = (text) => {
+        // A repeated message is still read out: clear first, then set.
+        announcer.textContent = '';
+        requestAnimationFrame(() => (announcer.textContent = text));
+      };
+      const findCard = (id) => {
+        for (const column of board.columns) {
+          const index = column.cards.findIndex((c) => c.id === id);
+          if (index !== -1) return { column, index, card: column.cards[index] };
+        }
+        return null;
+      };
+      const isFull = (column) => column.wipLimit !== null && column.cards.length >= column.wipLimit;
+
+      async function loadUser() {
+        try {
+          const { user } = await api('GET', '/api/me');
+          if (user.timeZone) timeZone = user.timeZone;
+          document.getElementById('current-user').textContent = `Signed in as ${user.displayName || user.username}`;
+        } catch (err) {
+          if (err.status === 401) {
+            session.token = null;
+            location.replace('/');
+          }
+        }
+      }
+
+      async function loadBoard() {
+        board = await api('GET', '/api/board');
+        render();
+      }
+
+      // ---------- rendering ----------
+
+      function cardElement(task) {
+        const li = document.createElement('li');
+        li.className = 'board-card';
+        li.dataset.testid = 'board-card';
+        li.dataset.id = task.id;
+        li.draggable = true;
+
+        const link = document.createElement('a');
+        link.href = `/task.html?id=${encodeURIComponent(task.id)}`;
+        link.textContent = task.title;
+        li.append(link);
+        for (const tag of task.tags) {
+          const chip = document.createElement('span');
+          chip.className = 'tag';
+          chip.textContent = tag;
+          li.append(chip);
+        }
+        const meta = document.createElement('div');
+        meta.className = 'hint';
+        meta.textContent = task.priority;
+        if (task.due) {
+          meta.textContent += ` · Due ${task.due}`;
+          if (isOverdue(task, todayIn(timeZone))) {
+            const badge = document.createElement('span');
+            badge.className = 'overdue';
+            badge.textContent = 'Overdue';
+            meta.append(' ', badge);
+          }
+        }
+        li.append(meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'card-actions';
+        const handle = document.createElement('span');
+        handle.className = 'handle';
+        handle.setAttribute('aria-hidden', 'true');
+        handle.dataset.testid = 'drag-handle';
+        handle.textContent = '⠿';
+        // [FN-29] The "Move" control is a plain element that only reacts to a click: no keyboard alternative to dragging. WCAG 2.5.7, 2.1.1
+        const moveButton = document.createElement(bugs.includes('FN-29') ? 'span' : 'button');
+        if (moveButton instanceof HTMLButtonElement) moveButton.type = 'button';
+        moveButton.className = 'secondary';
+        moveButton.textContent = 'Move';
+        moveButton.setAttribute('aria-label', `Move ${task.title}`);
+        moveButton.addEventListener('click', () => openMoveDialog(task.id, moveButton));
+        actions.append(handle, moveButton);
+        li.append(actions);
+
+        li.addEventListener('dragstart', (event) => {
+          event.dataTransfer.setData('text/plain', task.id);
+          event.dataTransfer.effectAllowed = 'move';
+          li.classList.add('dragging');
+        });
+        li.addEventListener('dragend', () => li.classList.remove('dragging'));
+        handle.addEventListener('pointerdown', (event) => startTouchDrag(event, task.id, li));
+        return li;
+      }
+
+      function columnElement(column) {
+        const section = document.createElement('section');
+        section.className = 'column';
+        section.dataset.testid = 'board-column';
+        section.dataset.id = column.id;
+        section.classList.toggle('full', isFull(column));
+        const headingId = `column-${column.id}`;
+        section.setAttribute('aria-labelledby', headingId);
+
+        const heading = document.createElement('h2');
+        heading.id = headingId;
+        heading.textContent = column.name;
+        const count = document.createElement('p');
+        count.className = 'count';
+        count.dataset.testid = 'column-count';
+        // UI-18: the number of cards and the limit; a full column says so in words.
+        count.textContent = column.wipLimit === null ? `${column.cards.length}` : `${column.cards.length} / ${column.wipLimit}`;
+        if (isFull(column)) count.textContent += ' · full';
+        section.append(heading, count);
+
+        const list = document.createElement('ol');
+        list.className = 'cards';
+        list.setAttribute('aria-label', `Cards in ${column.name}`);
+        for (const task of column.cards) list.append(cardElement(task));
+        section.append(list);
+
+        section.addEventListener('dragover', (event) => {
+          const dragged = boardEl.querySelector('.board-card.dragging')?.dataset.id;
+          const from = dragged && findCard(dragged)?.column;
+          // A full column takes no card from elsewhere: the drop is not offered (the server checks too).
+          if (isFull(column) && from?.id !== column.id) return;
+          event.preventDefault();
+          section.classList.add('drop-target');
+        });
+        section.addEventListener('dragleave', () => section.classList.remove('drop-target'));
+        section.addEventListener('drop', (event) => {
+          event.preventDefault();
+          section.classList.remove('drop-target');
+          const id = event.dataTransfer.getData('text/plain');
+          if (id) move(id, column.id, dropIndex(list, event.clientY, id));
+        });
+
+        section.append(columnSettings(column));
+        return section;
+      }
+
+      /** The index among the column's other cards where a card dropped at height `y` lands. */
+      function dropIndex(list, y, draggedId) {
+        const others = [...list.querySelectorAll('.board-card')].filter((el) => el.dataset.id !== draggedId);
+        const after = others.findIndex((el) => {
+          const box = el.getBoundingClientRect();
+          return y < box.top + box.height / 2;
+        });
+        return after === -1 ? others.length : after;
+      }
+
+      function columnSettings(column) {
+        const details = document.createElement('details');
+        details.className = 'column-settings';
+        const summary = document.createElement('summary');
+        summary.textContent = `Settings for ${column.name}`;
+        const form = document.createElement('form');
+        form.noValidate = true;
+        form.autocomplete = 'off';
+        const error = document.createElement('p');
+        error.className = 'alert';
+        error.setAttribute('role', 'alert');
+        error.hidden = true;
+        const field = (label, input) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'field';
+          const l = document.createElement('label');
+          l.textContent = label;
+          l.htmlFor = input.id;
+          wrap.append(l, input);
+          return wrap;
+        };
+        const name = Object.assign(document.createElement('input'), { id: `name-${column.id}`, value: column.name, maxLength: 200 });
+        const wip = Object.assign(document.createElement('input'), {
+          id: `wip-${column.id}`,
+          type: 'number',
+          min: 1,
+          max: 50,
+          value: column.wipLimit ?? '',
+        });
+        const save = Object.assign(document.createElement('button'), { type: 'submit', textContent: 'Save column' });
+        const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'danger', textContent: 'Delete column' });
+        remove.hidden = column.done;
+        form.append(error, field('Name', name), field('WIP limit (empty for none)', wip), save, ' ', remove);
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          showError(error, '');
+          const wipLimit = wip.value === '' ? null : Number(wip.value);
+          try {
+            await api('PATCH', `/api/board/columns/${column.id}`, { name: name.value, wipLimit });
+            await loadBoard();
+            announce(`Saved column ${name.value.trim()}`);
+          } catch (err) {
+            showError(error, err.message);
+          }
+        });
+        remove.addEventListener('click', async () => {
+          showError(error, '');
+          try {
+            await api('DELETE', `/api/board/columns/${column.id}`);
+            await loadBoard();
+            announce(`Deleted column ${column.name}`);
+          } catch (err) {
+            // FR-25.3: the server names the cards that are still there; the user moves them first.
+            showError(error, err.message);
+          }
+        });
+        details.append(summary, form);
+        return details;
+      }
+
+      function render(focusCardId = null) {
+        const open = new Set([...boardEl.querySelectorAll('details[open]')].map((d) => d.closest('.column')?.dataset.id));
+        boardEl.replaceChildren(...board.columns.map(columnElement));
+        for (const details of boardEl.querySelectorAll('details')) if (open.has(details.closest('.column').dataset.id)) details.open = true;
+        boardEl.setAttribute('aria-busy', 'false');
+        // UI-17: focus stays on the card that was moved.
+        if (focusCardId) boardEl.querySelector(`.board-card[data-id="${CSS.escape(focusCardId)}"] .card-actions > :last-child`)?.focus();
+      }
+
+      // ---------- moving ----------
+
+      // FR-26.5: moves of one card run one after another, so the last one chosen wins.
+      const queues = new Map();
+      function move(id, columnId, index, via = 'drag') {
+        const previous = queues.get(id) ?? Promise.resolve();
+        const next = previous.then(() => moveNow(id, columnId, index, via));
+        queues.set(id, next.catch(() => {}));
+        return next;
+      }
+
+      async function moveNow(id, columnId, index, via) {
+        showError(boardError, '');
+        const found = findCard(id);
+        const target = board.columns.find((c) => c.id === columnId);
+        if (!found || !target) return;
+        const { card } = found;
+        // FR-26.4: the card moves at once; the server is asked afterwards.
+        found.column.cards.splice(found.index, 1);
+        target.cards.splice(Math.min(index, target.cards.length), 0, card);
+        render(id);
+        try {
+          const { task } = await api('PATCH', `/api/tasks/${id}/position`, { columnId, index, via }, { 'If-Match': `"${card.version}"` });
+          Object.assign(card, task);
+          const place = target.cards.indexOf(card);
+          announce(`Moved ${task.title} to ${target.name}, position ${place + 1} of ${target.cards.length}`);
+          render(id);
+        } catch (err) {
+          // The board goes back to what the server has; the card is neither lost nor doubled.
+          const reason =
+            err.status === 409 ? err.message : err.status ? err.message : 'The connection failed. The card is back where it was.';
+          await loadBoard().catch(() => {});
+          render(id);
+          showError(boardError, reason);
+          announce(`Could not move ${card.title}: ${reason}`);
+        }
+      }
+
+      // ---------- "Move to" dialog (UI-16) ----------
+
+      const dialog = document.getElementById('move-dialog');
+      const columnSelect = document.getElementById('move-column');
+      const positionSelect = document.getElementById('move-position');
+      let moving = null;
+
+      function fillPositions() {
+        const column = board.columns.find((c) => c.id === columnSelect.value);
+        const others = column.cards.filter((c) => c.id !== moving.id).length;
+        positionSelect.replaceChildren(
+          ...Array.from({ length: others + 1 }, (_, i) => new Option(`${i + 1}${i === others ? ' (last)' : ''}`, String(i))),
+        );
+        const current = findCard(moving.id);
+        positionSelect.value = String(current.column.id === column.id ? current.index : others);
+      }
+
+      function openMoveDialog(id, opener) {
+        const found = findCard(id);
+        if (!found) return;
+        moving = { id, opener };
+        document.getElementById('move-title').textContent = `Move ${found.card.title}`;
+        columnSelect.replaceChildren(
+          ...board.columns.map((column) => {
+            // [FN-25] The menu offers a full column like any other; only dragging respects the limit. Limit bypassed through a second path
+            const full = !bugs.includes('FN-25') && isFull(column) && column.id !== found.column.id;
+            const option = new Option(full ? `${column.name} (full)` : column.name, column.id);
+            option.disabled = full;
+            return option;
+          }),
+        );
+        columnSelect.value = found.column.id;
+        fillPositions();
+        dialog.showModal();
+        columnSelect.focus();
+      }
+      columnSelect.addEventListener('change', fillPositions);
+      document.getElementById('move-cancel').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('close', () => {
+        if (moving && dialog.returnValue !== 'moved') moving.opener.focus?.();
+        dialog.returnValue = '';
+      });
+      document.getElementById('move-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const { id } = moving;
+        dialog.close('moved');
+        move(id, columnSelect.value, Number(positionSelect.value), 'menu');
+      });
+
+      // ---------- touch dragging (UI-19) ----------
+
+      function startTouchDrag(event, id, li) {
+        if (event.pointerType === 'mouse') return;
+        event.preventDefault();
+        li.classList.add('dragging');
+        const handle = event.currentTarget;
+        try {
+          handle.setPointerCapture(event.pointerId);
+        } catch {
+          // No active pointer with this id (a synthetic event): the handle still gets pointerup itself.
+        }
+        const end = (up) => {
+          handle.removeEventListener('pointerup', end);
+          handle.removeEventListener('pointercancel', end);
+          li.classList.remove('dragging');
+          if (up.type !== 'pointerup') return;
+          const section = document.elementFromPoint(up.clientX, up.clientY)?.closest('.column');
+          if (!section) return;
+          const column = board.columns.find((c) => c.id === section.dataset.id);
+          const from = findCard(id)?.column;
+          if (isFull(column) && from?.id !== column.id) {
+            showError(boardError, `"${column.name}" is at its limit of ${column.wipLimit} cards. Move a card out first`);
+            return;
+          }
+          move(id, column.id, dropIndex(section.querySelector('.cards'), up.clientY, id));
+        };
+        handle.addEventListener('pointerup', end);
+        handle.addEventListener('pointercancel', end);
+      }
+
+      // ---------- columns and session ----------
+
+      document.getElementById('column-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const error = document.getElementById('column-error');
+        const input = document.getElementById('column-name');
+        showError(error, '');
+        try {
+          const { column } = await api('POST', '/api/board/columns', { name: input.value });
+          input.value = '';
+          await loadBoard();
+          announce(`Added column ${column.name}`);
+        } catch (err) {
+          showError(error, err.message);
+        }
+      });
+
+      document.getElementById('logout').addEventListener('click', async () => {
+        try {
+          await api('POST', '/api/logout');
+        } finally {
+          session.token = null;
+          location.assign('/');
+        }
+      });
+
+      markReady();
+      await loadUser();
+      try {
+        await loadBoard();
+      } catch (err) {
+        showError(boardError, err.message);
+      }
+    </script>
+  </body>
+</html>

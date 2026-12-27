@@ -42,11 +42,6 @@ const NOT_AUTOMATED = {
 const IN_PROGRESS = {
   'FR-26.4': ['K3', 'rollback after a failed move'],
   'FR-26.5': ['K3', 'ordered fast moves'],
-  'UI-15': ['K2', 'board page'],
-  'UI-16': ['K2', '"Move to" menu'],
-  'UI-17': ['K2', 'move announcements'],
-  'UI-18': ['K2', 'column counters'],
-  'UI-19': ['K2', 'board at 375 px'],
 };
 
 /** Requirements split into parts, each part [English name, Russian name]; every part needs a test. */

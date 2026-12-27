@@ -1,5 +1,11 @@
 **English** · [Русский](#ru)
 
+# Kanban board, stage K2 — 2026-12-27
+
+- **The page says which control moved a card.** A move carries `via: "drag" | "menu"`. It changes nothing on the server; it exists so that FN-25 (the limit skipped for the menu) is a believable server-side defect, and the detector proves the limit does not depend on it.
+- **Touch dragging starts on a handle.** The handle has `touch-action: none`; the rest of the card still scrolls the board sideways at 375 px, so dragging and scrolling do not fight.
+- **The "Move to" dialog disables full columns** instead of letting the server refuse; the server still checks (FN-26).
+
 # Kanban board, stage K1 — 2026-12-27
 
 - **Board logic in its own module.** `app/board.js` holds the board; `server.js` only routes to it. Every change reads, checks and writes with no await in between, inside one SQLite transaction, so parallel moves cannot interleave (FR-24.3) and a refused change leaves nothing half done.
@@ -67,6 +73,12 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 
 <a id="ru"></a>
 [English](#quality-decisions--2026-12-26) · **Русский**
+
+# Канбан-доска, этап K2 — 27.12.2026
+
+- **Страница сообщает, каким элементом перенесена карточка.** Перенос передаёт `via: "drag" | "menu"`. На сервере это ничего не меняет; поле нужно, чтобы FN-25 (лимит не проверяется для меню) был правдоподобным серверным дефектом, а детектор доказывал, что лимит от него не зависит.
+- **Перетаскивание касанием начинается с ручки.** У ручки `touch-action: none`; остальная часть карточки по-прежнему прокручивает доску вбок на 375 px, поэтому перетаскивание и прокрутка не мешают друг другу.
+- **Диалог «Move to» делает заполненные колонки недоступными**, а не ждёт отказа сервера; сервер всё равно проверяет (FN-26).
 
 # Канбан-доска, этап K1 — 27.12.2026
 
