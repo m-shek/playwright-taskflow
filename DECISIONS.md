@@ -1,5 +1,11 @@
 **English** · [Русский](#ru)
 
+# Planned defects — 2026-12-27
+
+- **FN-11 fixed in the secure app first.** The detector, written before the switch, failed on the secure build: there was no double-submit guard at all. The fix is on the client (ignore a submit while one is in flight, disable the button), recorded as FR-3.14. A server-side idempotency key would also stop duplicates from other clients; it is left out because the API has no such client today.
+- **SEC-18 as a quadratic trim, not a character rule.** FR-3.3 has no rule on tag characters, and adding one would refuse values that other detectors send on purpose (`<svg/onload=x>`, `=tag`). The defect instead swaps `trim()` for `/^\s+|\s+$/` and runs it before the length check, as in the Stack Overflow outage of July 2016. Behaviour is the same apart from time, so only the detector notices.
+- **A fixed time limit in the SEC-18 detector.** 60 000 spaces fit the 100 KB body limit and take about a second with the defect on, against a few milliseconds without it; 250 ms leaves margin both ways on a slow CI runner. The run of spaces is short enough not to disturb the other detectors in a full hunt.
+
 # Quality decisions — 2026-12-26
 
 - **Page coverage across navigations.** Chromium drops a document's coverage counters as soon as a navigation away from it starts; holding the navigation request does not help, because the page answers no DevTools command while its navigation is pending. The `page` fixture therefore stops and restarts `page.coverage` just before every navigation the test makes (goto, reload, back, forward) and adds the parts up. Navigations a page starts itself cannot be caught in time, so the numbers stay a lower bound.
@@ -47,6 +53,12 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 
 <a id="ru"></a>
 [English](#quality-decisions--2026-12-26) · **Русский**
+
+# Запланированные дефекты — 27.12.2026
+
+- **FN-11 сначала исправлен в безопасной версии.** Детектор, написанный до переключателя, упал на безопасной сборке: защиты от повторной отправки не было вовсе. Исправление на клиенте (игнорировать отправку, пока предыдущая идёт, и отключать кнопку), записано как FR-3.14. Ключ идемпотентности на сервере остановил бы копии и от других клиентов; он не добавлен, потому что других клиентов у API сейчас нет.
+- **SEC-18 — квадратичная обрезка, а не правило на символы.** В FR-3.3 нет правила о символах тега, а новое правило отклоняло бы значения, которые другие детекторы отправляют намеренно (`<svg/onload=x>`, `=tag`). Вместо этого дефект заменяет `trim()` на `/^\s+|\s+$/` и выполняет его до проверки длины, как при сбое Stack Overflow в июле 2016 года. Поведение отличается только временем, поэтому замечает его только детектор.
+- **Фиксированный предел времени в детекторе SEC-18.** 60 000 пробелов укладываются в лимит тела 100 КБ и занимают около секунды с дефектом против нескольких миллисекунд без него; 250 мс дают запас в обе стороны на медленной машине CI. Серия пробелов достаточно короткая, чтобы не мешать другим детекторам в общей охоте.
 
 # Решения по качеству — 26.12.2026
 

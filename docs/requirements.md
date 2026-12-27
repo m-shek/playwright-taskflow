@@ -82,6 +82,7 @@ There is no administrator and no shared tasks in version 1.0 (section 8).
 | FR-3.11 | A task can be deleted. A deleted task is unavailable (404). | US-5. |
 | FR-3.12 | Title and tags are displayed as text; HTML in them is not executed. | XSS protection: the session token is kept in the browser and can be stolen by a script. |
 | FR-3.13 | On a server error the UI shows a message and does not silently lose the entered data. | The user must understand that the task was not saved. |
+| FR-3.14 | While a new task is being saved, a repeated submit (double click, Enter pressed twice) creates no second task; the button is unavailable until the answer arrives. | On a slow network users click again; a copy of the task is noise they have to clean up. |
 
 ### 3.4. Data access (US-6)
 
@@ -295,6 +296,7 @@ TaskFlow — личный трекер задач для специалиста,
 | FR-3.11 | Задачу можно удалить. Удалённая задача недоступна (404). | US-5. |
 | FR-3.12 | Название и теги отображаются как текст, HTML в них не выполняется. | Защита от XSS: токен сессии хранится в браузере и может быть украден скриптом. |
 | FR-3.13 | При ошибке сервера интерфейс показывает сообщение и не теряет введённые данные молча. | Пользователь должен понять, что задача не сохранена. |
+| FR-3.14 | Пока новая задача сохраняется, повторная отправка (двойной клик, второе нажатие Enter) не создаёт вторую задачу; кнопка недоступна до ответа сервера. | На медленной сети пользователи нажимают ещё раз; копия задачи — мусор, который им придётся убирать. |
 
 ### 3.4. Доступ к данным (US-6)
 

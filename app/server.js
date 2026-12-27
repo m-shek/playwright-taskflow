@@ -334,7 +334,10 @@ function validateTaskInput(body, { partial }) {
     if (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string'))
       return { error: ['Tags must be a list of strings', 'tags'] };
     // Invisible tags are dropped like empty ones (R-01).
-    const clean = tags.map((t) => (bug('FN-21') ? t : t.normalize('NFC')).trim().toLowerCase()).filter((t) => !isBlank(t));
+    // [SEC-18] Spaces are trimmed with /^\s+|\s+$/ before the length check: a tag with a long run of spaces inside
+    // takes quadratic time and blocks the server for everyone. A06:2025, API4:2023, CWE-1333
+    const trim = (t) => (bug('SEC-18') ? t.replace(/^\s+|\s+$/g, '') : t.trim());
+    const clean = tags.map((t) => trim(bug('FN-21') ? t : t.normalize('NFC')).toLowerCase()).filter((t) => !isBlank(t));
     if (clean.length > LIMITS.tags.max)
       return { error: [`At most ${LIMITS.tags.max} tags are allowed`, 'tags'] };
     if (clean.some((t) => checkLength(t, { max: LIMITS.tags.tagMax }) === 'long'))

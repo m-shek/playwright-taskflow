@@ -53,6 +53,8 @@ Use secure mode and disposable accounts A (owner), B (viewer/editor), C (strange
 | CL-TASK-05 | Delete a task; read its detail. | 404 after deletion. | FR-3.11 | [tests/api/tasks.api.spec.ts](../../tests/api/tasks.api.spec.ts) — "deletes a task" |
 | CL-TASK-06 | Read/edit/delete another user's private task. | 404 for all; no mutation. | FR-4.2, FR-4.3 | [tests/api/tasks.api.spec.ts](../../tests/api/tasks.api.spec.ts) — "hides another user's task as not found for read, update and delete" |
 | CL-TASK-07 | Create several tasks and inspect IDs. | Distinct UUID v4 identifiers. | FR-4.4 | [tests/api/edge-cases.api.spec.ts](../../tests/api/edge-cases.api.spec.ts) — "task ids are random UUIDs, not a sequence" |
+| CL-TASK-08 | With network throttled to Slow 3G, double-click "Add task". | One task; the button is unavailable until the answer. | FR-3.14 | [tests/bugs/FN-11.spec.ts](../../tests/bugs/FN-11.spec.ts) — "creates one task" |
+| CL-TASK-09 | Send a tag of `a`, 60 000 spaces and `a`; time it and call /api/health meanwhile. | 422 on tags within milliseconds; health not delayed. | FR-3.3, NFR-6 | [tests/bugs/SEC-18.spec.ts](../../tests/bugs/SEC-18.spec.ts) — "a tag full of spaces is refused at once" |
 
 ## Search/pagination
 
@@ -218,6 +220,8 @@ Use secure mode and disposable accounts A (owner), B (viewer/editor), C (strange
 | CL-TASK-05 | Удалить задачу и запросить данные. | После удаления — 404. | FR-3.11 | [tests/api/tasks.api.spec.ts](../../tests/api/tasks.api.spec.ts) — "deletes a task" |
 | CL-TASK-06 | Прочитать, изменить и удалить чужую закрытую задачу. | Везде 404; изменений нет. | FR-4.2, FR-4.3 | [tests/api/tasks.api.spec.ts](../../tests/api/tasks.api.spec.ts) — "hides another user's task as not found for read, update and delete" |
 | CL-TASK-07 | Создать несколько задач и проверить ID. | Разные идентификаторы UUID v4. | FR-4.4 | [tests/api/edge-cases.api.spec.ts](../../tests/api/edge-cases.api.spec.ts) — "task ids are random UUIDs, not a sequence" |
+| CL-TASK-08 | При замедлении сети Slow 3G дважды щёлкнуть «Add task». | Одна задача; кнопка недоступна до ответа. | FR-3.14 | [tests/bugs/FN-11.spec.ts](../../tests/bugs/FN-11.spec.ts) — "creates one task" |
+| CL-TASK-09 | Отправить тег из `a`, 60 000 пробелов и `a`; замерить время и параллельно вызвать /api/health. | 422 по тегам за миллисекунды; health не задерживается. | FR-3.3, NFR-6 | [tests/bugs/SEC-18.spec.ts](../../tests/bugs/SEC-18.spec.ts) — "a tag full of spaces is refused at once" |
 
 ## Поиск и страницы
 

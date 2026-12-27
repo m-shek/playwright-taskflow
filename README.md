@@ -6,11 +6,11 @@
 
 **At a glance**
 
-- **564 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request; the UI suite also runs in Firefox and WebKit.
-- **Every requirement traced to its tests**: 96 of 101 requirements of both specifications are checked by automated tests, the other 5 by code review or CI with the reason stated; CI fails when a requirement, or a named part of one, loses its last test ([traceability](docs/traceability.md)).
+- **566 Playwright tests** for UI and API, fully parallel, run in CI on every push to `main` and every pull request; the UI suite also runs in Firefox and WebKit.
+- **Every requirement traced to its tests**: 97 of 102 requirements of both specifications are checked by automated tests, the other 5 by code review or CI with the reason stated; CI fails when a requirement, or a named part of one, loses its last test ([traceability](docs/traceability.md)).
 - **Code coverage of the app under test**, measured during the regular run: server and page code, with minimum thresholds in CI ([server](https://m-shek.github.io/playwright-taskflow/coverage/server/index.html), [pages](https://m-shek.github.io/playwright-taskflow/coverage/pages/index.html)).
 - **Manual checklists** for smoke and regression passes, adding a planted defect, test-design techniques and pull requests ([checklists](docs/checklists/README.md)).
-- **47 planted defects** from OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE and common functional bug classes; each is caught by its own detector test. [Live evidence: 47 of 47 caught](https://m-shek.github.io/playwright-taskflow/bug-report.html).
+- **49 planted defects** from OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE and common functional bug classes; each is caught by its own detector test. [Live evidence: 49 of 49 caught](https://m-shek.github.io/playwright-taskflow/bug-report.html).
 - **18 real bugs found and fixed**: 10 by the tests and reviews, 8 by probing typical bug classes ([below](#real-bugs-found-by-the-tests)).
 - **MCP server for AI agents** ([below](#mcp-server-for-ai-agents)): an agent can list the defects, start the app with one switched on, reproduce it and prove the detector catches it.
 - **Stack:** Playwright, TypeScript, Node.js with built-in SQLite, GitHub Actions, GitHub Pages. Written with Claude Code and cross-reviewed with Codex.
@@ -60,6 +60,7 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 | SEC-15 | A 500 reveals the stack trace and SQL | A10:2025 · API8:2023 · CWE-209 | [SEC-15](tests/bugs/SEC-15.spec.ts) |
 | SEC-16 | No CSP or X-Frame-Options; CORS echoes any Origin | A02:2025 · API8:2023 · CWE-942, 1021 | [SEC-16](tests/bugs/SEC-16.spec.ts) |
 | SEC-17 | Retired `/api/v0` serves any task | A01:2025 · API9:2023 · CWE-862 | [SEC-17](tests/bugs/SEC-17.spec.ts) |
+| SEC-18 | A tag full of spaces blocks the server (ReDoS) | A06:2025 · API4:2023 · CWE-1333 · real case: Stack Overflow, July 2016 | [SEC-18](tests/bugs/SEC-18.spec.ts) |
 | SEC-19 | `pageSize` not limited | API4:2023 · CWE-770 | [SEC-19](tests/bugs/SEC-19.spec.ts) |
 | FN-01 | Page count drops the last partial page | Boundary values | [FN-01](tests/bugs/FN-01.spec.ts) |
 | FN-02 | Priority sorted alphabetically | Comparison logic | [FN-02](tests/bugs/FN-02.spec.ts) |
@@ -72,6 +73,7 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 | FN-08 | Share dialog loses focus, ignores Esc | Accessibility · WCAG 2.1.2, 2.4.3 | [FN-08](tests/bugs/FN-08.spec.ts) |
 | FN-09 | Task list scrolls sideways at 375 px | Responsive layout | [FN-09](tests/bugs/FN-09.spec.ts) |
 | FN-10 | Search case-sensitive, ignores tags | Partly met requirement | [FN-10](tests/bugs/FN-10.spec.ts) |
+| FN-11 | Double click on "Add task" creates two tasks | Double submit | [FN-11](tests/bugs/FN-11.spec.ts) |
 | FN-12 | Back resets a half-filled new task | Lost input · real case: [htmx #2462](https://github.com/bigskysoftware/htmx/issues/2462) | [FN-12](tests/bugs/FN-12.spec.ts) |
 | FN-13 | Due-date sort puts undated tasks first | Empty values · real case: [naive-ui #5281](https://github.com/tusen-ai/naive-ui/issues/5281) | [FN-13](tests/bugs/FN-13.spec.ts) |
 | FN-14 | "In N days" one day short across DST | Daylight saving time · real case: [Laravel #61806](https://github.com/laravel/framework/issues/61806) | [FN-14](tests/bugs/FN-14.spec.ts) |
@@ -87,7 +89,7 @@ With `BUGS` set, the server listens on `127.0.0.1` only, prints a warning and sh
 
 **The hunt cannot go green by accident:** it never reuses a running server, checks that the server runs exactly the requested defects, runs without retries, and a meta-test requires one detector per catalogued defect. These guards came from the independent review.
 
-Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). There are 47 implemented defects, including FN-12…FN-21 modelled on production bug classes (four with verified public cases). SEC-18 and FN-11 remain planned and are not counted as implemented. See [docs/bug-catalog.md](docs/bug-catalog.md).
+Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](docs/bugs/). There are 49 implemented defects, including FN-12…FN-21 modelled on production bug classes (four with verified public cases) and SEC-18 modelled on the Stack Overflow outage of July 2016. See [docs/bug-catalog.md](docs/bug-catalog.md).
 
 ## What is covered
 
@@ -115,11 +117,11 @@ Each defect has a manual reproduction report in bug-bounty format: [docs/bugs/](
 | Independent review 2026-12 (Codex + Claude) | 15 | Control and text-direction characters refused in usernames, display names and file names (ordinary right-to-left text still accepted); `Cache-Control: private, no-store` on attachment downloads and the CSV export |
 | Edge cases found by code coverage | 20 | API: simultaneous sign-ups with one email or username, two users claiming one username, an avatar host that does not resolve, unsupported methods on shares, comments and attachments, random task ids, a token per sign-in. UI: "in N days", more than five tags, a task or file deleted elsewhere, a page past the last, a due-date conflict, a revoked or replaced token on the task page, Tab wrapping in the dialog, the reset form error |
 | Storage across a restart | 3 | With `DB_PATH` and `UPLOAD_DIR` accounts, tasks and files survive a restart; a file from the previous run's default upload folder answers 404; without `DB_PATH` nothing is kept |
-| Bug detectors | 47 | One per planted defect (table above) |
+| Bug detectors | 49 | One per planted defect (table above) |
 | Bug mode | 11 | Exact defect set, one detector per defect, banner on six pages, loopback binding, unknown IDs |
 | Setup | 1 | Sign in and save browser state |
 
-564 Playwright tests in total, plus 10 Node.js tests for defect report verdicts (`npm run test:report`). `npm run test:cross-browser` runs the UI suite in Firefox and WebKit (233 tests; 4 Chromium-only back/forward cache tests are skipped there).
+566 Playwright tests in total, plus 10 Node.js tests for defect report verdicts (`npm run test:report`). `npm run test:cross-browser` runs the UI suite in Firefox and WebKit (233 tests; 4 Chromium-only back/forward cache tests are skipped there).
 
 ### Requirements and code coverage
 
@@ -205,7 +207,7 @@ Code is written by one agent and reviewed by another (Claude and Codex); the che
 
 Design choices:
 
-- **Only catalogue IDs reach a process.** The input schema is an enum of the 47 IDs; anything else is refused before a handler runs. Playwright is started through Node without a shell.
+- **Only catalogue IDs reach a process.** The input schema is an enum of the 49 IDs; anything else is refused before a handler runs. Playwright is started through Node without a shell.
 - **Lean results.** `run_detectors` returns counts and only the rows that need attention; the log tail is attached only when something failed. The full report is a resource the agent reads when it needs it.
 - **No collisions.** One hunt at a time, and no hunt while the manual app is running; the manual app uses its own port and loopback only.
 - **Stopping is bounded.** A timed-out hunt and `stop_app` stop the process and what it started: `taskkill /T` on Windows; on Linux and macOS the process group gets SIGTERM, then SIGKILL after 5 s. Web servers and browsers that Playwright starts in groups of their own are stopped by Playwright's own SIGTERM handling. When the client closes stdin, the server stops the app and any hunt and exits on its own. A forced kill of the server itself cannot be caught; on Windows Node's job object still takes its direct children down.
@@ -272,11 +274,11 @@ docs/                  requirements, traceability, checklists, defect catalogue,
 
 **Коротко**
 
-- **564 теста Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request; набор UI проходит также в Firefox и WebKit.
-- **Каждое требование связано с тестами**: 96 из 101 требования обеих спецификаций проверяются автотестами, остальные 5 — ревью кода или CI, с объяснением; CI падает, если у требования или у названной его части не осталось ни одного теста ([трассировка](docs/traceability.md#ru)).
+- **566 тестов Playwright** для UI и API, полностью параллельные, запускаются в CI при каждом push в `main` и каждом pull request; набор UI проходит также в Firefox и WebKit.
+- **Каждое требование связано с тестами**: 97 из 102 требований обеих спецификаций проверяются автотестами, остальные 5 — ревью кода или CI, с объяснением; CI падает, если у требования или у названной его части не осталось ни одного теста ([трассировка](docs/traceability.md#ru)).
 - **Покрытие кода тестируемого приложения** замеряется в обычном прогоне: код сервера и страниц, с минимальными порогами в CI ([сервер](https://m-shek.github.io/playwright-taskflow/coverage/server/index.html), [страницы](https://m-shek.github.io/playwright-taskflow/coverage/pages/index.html)).
 - **Ручные чек-листы**: smoke и регрессия, добавление встроенного дефекта, техники тест-дизайна и pull request ([чек-листы](docs/checklists/README.md#ru)).
-- **47 встроенных дефектов** из OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE и типичных функциональных классов ошибок; каждый ловит свой тест-детектор. [Витрина: поймано 47 из 47](https://m-shek.github.io/playwright-taskflow/bug-report.html).
+- **49 встроенных дефектов** из OWASP Top 10:2025, OWASP API Security Top 10:2023, CWE и типичных функциональных классов ошибок; каждый ловит свой тест-детектор. [Витрина: поймано 49 из 49](https://m-shek.github.io/playwright-taskflow/bug-report.html).
 - **18 реальных багов найдено и исправлено**: 10 — тестами и ревью, 8 — проверкой типичных классов ошибок ([ниже](#реальные-баги-найденные-тестами)).
 - **MCP-сервер для AI-агентов** ([ниже](#mcp-сервер-для-ai-агентов)): агент видит каталог дефектов, запускает приложение с нужным дефектом, воспроизводит его и доказывает, что детектор его ловит.
 - **Стек:** Playwright, TypeScript, Node.js со встроенным SQLite, GitHub Actions, GitHub Pages. Код написан с Claude Code, перекрёстное ревью — Codex.
@@ -326,6 +328,7 @@ npm run test:hunt -- SEC-04    # только один дефект
 | SEC-15 | Ошибка 500 раскрывает стек и SQL | A10:2025 · API8:2023 · CWE-209 | [SEC-15](tests/bugs/SEC-15.spec.ts) |
 | SEC-16 | Нет CSP и X-Frame-Options; CORS отражает любой Origin | A02:2025 · API8:2023 · CWE-942, 1021 | [SEC-16](tests/bugs/SEC-16.spec.ts) |
 | SEC-17 | Старый `/api/v0` отдаёт любую задачу | A01:2025 · API9:2023 · CWE-862 | [SEC-17](tests/bugs/SEC-17.spec.ts) |
+| SEC-18 | Тег из пробелов блокирует сервер (ReDoS) | A06:2025 · API4:2023 · CWE-1333 · реальный случай: Stack Overflow, июль 2016 | [SEC-18](tests/bugs/SEC-18.spec.ts) |
 | SEC-19 | `pageSize` не ограничен | API4:2023 · CWE-770 | [SEC-19](tests/bugs/SEC-19.spec.ts) |
 | FN-01 | Число страниц теряет последнюю неполную | Граничные значения | [FN-01](tests/bugs/FN-01.spec.ts) |
 | FN-02 | Приоритет сортируется по алфавиту | Логика сравнения | [FN-02](tests/bugs/FN-02.spec.ts) |
@@ -338,6 +341,7 @@ npm run test:hunt -- SEC-04    # только один дефект
 | FN-08 | Окно доступа теряет фокус и не закрывается по Esc | Доступность · WCAG 2.1.2, 2.4.3 | [FN-08](tests/bugs/FN-08.spec.ts) |
 | FN-09 | Список задач прокручивается вбок на 375 px | Адаптивная вёрстка | [FN-09](tests/bugs/FN-09.spec.ts) |
 | FN-10 | Поиск чувствителен к регистру и не ищет по тегам | Требование выполнено частично | [FN-10](tests/bugs/FN-10.spec.ts) |
+| FN-11 | Двойной клик «Add task» создаёт две задачи | Повторная отправка | [FN-11](tests/bugs/FN-11.spec.ts) |
 | FN-12 | «Назад» сбрасывает недописанную задачу | Потеря ввода · реальный случай: [htmx #2462](https://github.com/bigskysoftware/htmx/issues/2462) | [FN-12](tests/bugs/FN-12.spec.ts) |
 | FN-13 | Сортировка по сроку ставит задачи без срока первыми | Пустые значения · реальный случай: [naive-ui #5281](https://github.com/tusen-ai/naive-ui/issues/5281) | [FN-13](tests/bugs/FN-13.spec.ts) |
 | FN-14 | «Осталось N дней» на день меньше при переходе на летнее время | Летнее время · реальный случай: [Laravel #61806](https://github.com/laravel/framework/issues/61806) | [FN-14](tests/bugs/FN-14.spec.ts) |
@@ -353,7 +357,7 @@ npm run test:hunt -- SEC-04    # только один дефект
 
 **Охота не может случайно стать зелёной:** она никогда не переиспользует запущенный сервер, проверяет, что сервер работает ровно с запрошенными дефектами, идёт без повторов, а мета-тест требует детектор для каждого дефекта каталога. Эти защиты появились после независимого ревью.
 
-Для каждого дефекта есть ручной отчёт в формате bug bounty: [docs/bugs/](docs/bugs/). Реализовано 47 дефектов, включая FN-12…FN-21 по образцу продакшен-классов ошибок (у четырёх есть проверенные публичные случаи). SEC-18 и FN-11 остаются планами и не входят в число реализованных. Подробности — в [docs/bug-catalog.md](docs/bug-catalog.md).
+Для каждого дефекта есть ручной отчёт в формате bug bounty: [docs/bugs/](docs/bugs/). Реализовано 49 дефектов, включая FN-12…FN-21 по образцу продакшен-классов ошибок (у четырёх есть проверенные публичные случаи) и SEC-18 по образцу сбоя Stack Overflow в июле 2016 года. Подробности — в [docs/bug-catalog.md](docs/bug-catalog.md).
 
 ## Что покрыто
 
@@ -381,11 +385,11 @@ npm run test:hunt -- SEC-04    # только один дефект
 | Независимое ревью 12.2026 (Codex + Claude) | 15 | Управляющие символы и символы смены направления текста отклоняются в именах пользователей, отображаемых именах и именах файлов (обычный текст справа налево принимается); `Cache-Control: private, no-store` при скачивании вложений и экспорте CSV |
 | Граничные случаи по отчёту покрытия | 20 | API: одновременная регистрация с одним email или именем, два пользователя претендуют на одно имя, неразрешимое имя хоста аватара, неподдерживаемые методы для доступа, комментариев и вложений, случайные id задач, свой токен на каждый вход. UI: «in N days», больше пяти тегов, задача или файл удалены в другом месте, страница дальше последней, конфликт при сохранении срока, отозванный или подменённый токен на странице задачи, Tab по кругу в диалоге, ошибка формы сброса |
 | Хранение после перезапуска | 3 | С `DB_PATH` и `UPLOAD_DIR` аккаунты, задачи и файлы переживают перезапуск; файл из папки загрузок прошлого запуска по умолчанию отвечает 404; без `DB_PATH` ничего не сохраняется |
-| Детекторы дефектов | 47 | По одному на каждый встроенный дефект (таблица выше) |
+| Детекторы дефектов | 49 | По одному на каждый встроенный дефект (таблица выше) |
 | Режим дефектов | 11 | Точный набор дефектов, детектор на каждый дефект, полоса на шести страницах, привязка к 127.0.0.1, неизвестные ID |
 | Подготовка | 1 | Вход и сохранение состояния браузера |
 
-Всего 564 теста Playwright и 10 тестов Node.js для результатов витрины (`npm run test:report`). `npm run test:cross-browser` прогоняет набор UI в Firefox и WebKit (233 теста; 4 теста кэша страниц, рассчитанные только на Chromium, там пропускаются).
+Всего 566 тестов Playwright и 10 тестов Node.js для результатов витрины (`npm run test:report`). `npm run test:cross-browser` прогоняет набор UI в Firefox и WebKit (233 теста; 4 теста кэша страниц, рассчитанные только на Chromium, там пропускаются).
 
 ### Покрытие требований и кода
 
@@ -471,7 +475,7 @@ npm run test:hunt -- SEC-04    # только один дефект
 
 Решения:
 
-- **До процесса доходят только ID из каталога.** Схема входа — перечисление 47 ID; всё остальное отклоняется до вызова обработчика. Playwright запускается через Node без shell.
+- **До процесса доходят только ID из каталога.** Схема входа — перечисление 49 ID; всё остальное отклоняется до вызова обработчика. Playwright запускается через Node без shell.
 - **Короткие ответы.** `run_detectors` возвращает счётчики и только строки, требующие внимания; конец лога прикладывается, только если что-то упало. Полный отчёт — ресурс, который агент читает при необходимости.
 - **Без столкновений.** Одна охота за раз и никакой охоты, пока запущено приложение для ручной проверки; у него свой порт и только loopback.
 - **Остановка ограничена по времени.** Охота по таймауту и `stop_app` останавливают процесс и то, что он запустил: `taskkill /T` в Windows; в Linux и macOS группа процессов получает SIGTERM, а через 5 с — SIGKILL. Веб-серверы и браузеры, которые Playwright запускает в отдельных группах, останавливает сам Playwright по SIGTERM. Когда клиент закрывает stdin, сервер останавливает приложение и охоту и сам завершается. Принудительное завершение самого сервера перехватить нельзя; в Windows его прямые дочерние процессы всё равно снимает job-объект Node.

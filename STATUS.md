@@ -2,9 +2,21 @@
 
 # TaskFlow — status and next steps
 
-Updated: **2026-12-26**. PR #12, #13 and #14 are merged into `main`; `feat/quality-improvements` builds on them and is not merged yet.
+Updated: **2026-12-27**. PR #12, #13 and #14 are merged into `main`; PR #15 (`feat/quality-improvements`) is open with CI green; `feat/planned-defects` builds on it.
 
-## Quality improvements (feat/quality-improvements)
+## The last two planned defects (feat/planned-defects)
+
+| Area | Change |
+| --- | --- |
+| FN-11 | The secure app had no double-submit guard: a double click on "Add task" on a slow network created two tasks (found by writing the detector first). Fixed: the form ignores a submit while one is in flight and disables the button; new requirement FR-3.14. With `BUGS=FN-11` the guard is off |
+| SEC-18 | ReDoS modelled on the Stack Overflow outage of July 2016: with the defect on, tag spaces are trimmed with `/^\s+\|\s+$/` before the length check, and a tag of `a`, 60 000 spaces and `a` holds the server for about a second instead of milliseconds. The detector needs a 422 in under 250 ms (NFR-6) |
+| Catalogue | 49 executable defects; every catalogue row now has a switch, a detector and a manual report |
+
+A character rule for tags was considered for SEC-18 and rejected: it would refuse the `<svg/onload=x>` and `=tag` values that the SEC-05 and SEC-12 tests rely on.
+
+Author self-check on Windows: typecheck passed; regular suite with coverage **566 passed**; hunt 49 of 49 caught; isolation run for all 49 IDs; MCP 26 and report 10 tests passed; traceability 97 of 102 automated. Reverse check: FN-11 fails on the code before the fix (two tasks), SEC-18 is caught at 1.3 s.
+
+## Quality improvements (PR #15)
 
 | Area | Change |
 | --- | --- |
@@ -72,7 +84,7 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 1. Keep the regular suite, traceability and coverage checks green as new tests are added; PR #12 and PR #13 are already merged.
 2. Raise the coverage thresholds as tests grow. What remains uncovered on the server is mostly planted-defect branches; on the pages, code that runs just before a page leaves on its own, which Chromium does not let a test measure.
 3. Decide on the open items in [docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12), especially the draft typed in the first moment.
-4. Assess the planned SEC-18 and FN-11: implement with deterministic detectors, or document why they are deferred.
+4. SEC-18 and FN-11 are implemented (feat/planned-defects). Next candidates for new defects are in [docs/backlog.md](docs/backlog.md).
 5. Specify kanban F-01 as the next feature; implementation begins after the requirements are agreed.
 
 ---
@@ -82,9 +94,21 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 # TaskFlow — состояние и следующие шаги
 
-Обновлено: **26.12.2026**. PR #12, #13 и #14 слиты в `main`; ветка `feat/quality-improvements` построена поверх них и ещё не слита.
+Обновлено: **27.12.2026**. PR #12, #13 и #14 слиты в `main`; PR #15 (`feat/quality-improvements`) открыт, CI зелёный; ветка `feat/planned-defects` построена поверх него.
 
-## Улучшения качества (feat/quality-improvements)
+## Последние два запланированных дефекта (feat/planned-defects)
+
+| Область | Изменение |
+| --- | --- |
+| FN-11 | В безопасной версии не было защиты от повторной отправки: двойной клик «Add task» на медленной сети создавал две задачи (нашлось, когда детектор написали первым). Исправлено: форма игнорирует отправку, пока предыдущая не завершилась, и отключает кнопку; новое требование FR-3.14. С `BUGS=FN-11` защита выключена |
+| SEC-18 | ReDoS по образцу сбоя Stack Overflow в июле 2016 года: с включённым дефектом пробелы в тегах обрезаются через `/^\s+\|\s+$/` до проверки длины, и тег из `a`, 60 000 пробелов и `a` занимает сервер примерно на секунду вместо миллисекунд. Детектор требует 422 быстрее 250 мс (NFR-6) |
+| Каталог | 49 исполняемых дефектов; у каждой строки каталога теперь есть переключатель, детектор и ручной отчёт |
+
+Правило на символы в тегах для SEC-18 рассматривалось и отклонено: оно отклоняло бы значения `<svg/onload=x>` и `=tag`, на которые опираются тесты SEC-05 и SEC-12.
+
+Самопроверка автором на Windows: typecheck пройден; обычный набор с покрытием — **566 прошли**; охота — пойманы 49 из 49; изоляция прогнана для всех 49 ID; тесты MCP (26) и витрины (10) прошли; трассировка — 97 из 102 автоматизированы. Проверка от обратного: FN-11 падает на коде до исправления (две задачи), SEC-18 пойман за 1,3 с.
+
+## Улучшения качества (PR #15)
 
 | Область | Изменение |
 | --- | --- |
@@ -152,5 +176,5 @@ Codex проверил приложение, MCP-сервер и CI; Claude пр
 1. Сохранять зелёными обычный набор, трассировку и проверки покрытия при добавлении тестов; PR #12 и PR #13 уже слиты.
 2. Поднимать пороги покрытия по мере роста тестов. На сервере непокрытыми остаются в основном ветки встроенных дефектов, на страницах — код, который выполняется прямо перед уходом со страницы; такой код Chromium измерить не даёт.
 3. Решить по открытым пунктам в [docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026), прежде всего по черновику, набранному в первый момент.
-4. Оценить планы SEC-18 и FN-11: реализовать с детерминированными детекторами либо зафиксировать причину переноса.
+4. SEC-18 и FN-11 реализованы (feat/planned-defects). Следующие кандидаты в дефекты — в [docs/backlog.md](docs/backlog.md#ru).
 5. Описать канбан F-01 как следующую функцию; реализация — после согласования требований.
