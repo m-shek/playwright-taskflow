@@ -181,7 +181,7 @@ export function createAppManager({ root = ROOT, port = APP_PORT } = {}) {
       const child = spawn(process.execPath, [join(root, 'app', 'server.js')], {
         cwd: root,
         // HOST pins secure mode to loopback too; with BUGS the server picks loopback itself.
-        env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', BUGS: bugs, DEV_OUTBOX: '1' },
+        env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', BUGS: bugs, DEV_OUTBOX: '1', APP_URL: `http://127.0.0.1:${port}` },
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: !IS_WINDOWS,
       });

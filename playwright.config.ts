@@ -84,6 +84,8 @@ export default defineConfig({
           // AVATAR_TEST_ORIGIN: the image stand is on loopback; only its exact origin is exempt.
           env: {
             PORT: String(APP_PORT),
+            // FR-19.5: reset links point where the tests open the app.
+            APP_URL: baseURL,
             BUGS,
             ADMIN_EMAIL: ADMIN.email,
             DEV_OUTBOX: '1',

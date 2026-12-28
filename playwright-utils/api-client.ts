@@ -1,3 +1,4 @@
+import http from 'node:http';
 import { createHmac } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse } from '@playwright/test';
 import type { NewUser } from './test-data';
@@ -353,4 +354,24 @@ export function forgeJwt(header: object, claims: object, key?: string): string {
   const input = [header, claims].map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
   const signature = key ? createHmac('sha256', key).update(input).digest('base64url') : '';
   return `${input}.${signature}`;
+}
+
+/**
+ * POST /api/password-reset with exactly these headers, Host included. Node's http client is used
+ * because a browser-like client may replace Host; reset poisoning needs a forged one (FR-19.5).
+ */
+export function requestResetWithHeaders(baseURL: string, email: string, headers: Record<string, string>): Promise<number> {
+  const body = JSON.stringify({ email });
+  return new Promise((resolve, reject) => {
+    const request = http.request(
+      new URL('/api/password-reset', baseURL),
+      { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), ...headers } },
+      (response) => {
+        response.resume();
+        response.on('end', () => resolve(response.statusCode ?? 0));
+      },
+    );
+    request.on('error', reject);
+    request.end(body);
+  });
 }

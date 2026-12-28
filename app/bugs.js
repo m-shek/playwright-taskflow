@@ -32,6 +32,8 @@ export const CATALOG = {
   'SEC-17': 'The retired /api/v0 still serves any task without an owner check (A01:2025, API9:2023, CWE-862)',
   'SEC-20': 'A card can be moved into a column of another user\'s board (A01:2025, API1:2023, CWE-639)',
   'SEC-21': 'An editor of a shared task can move its card on the owner\'s board (A01:2025, API5:2023, CWE-285)',
+  'SEC-22': 'The password reset link is built from the Host header: reset poisoning (A07:2025, API2:2023, CWE-640)',
+  'SEC-23': 'The "Shared with me" list sends the owner\'s email (A01:2025, API3:2023, CWE-200)',
   'FN-01': 'Off-by-one page count hides the last page',
   'FN-02': 'Priority is sorted alphabetically',
   'FN-03': 'Overdue is decided by the UTC date, not by the user time zone',

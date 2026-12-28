@@ -18,6 +18,10 @@ import { checkAttachment, contentDisposition, createUploadDir, displayName, Busy
 const PORT = Number(process.env.PORT ?? 3000);
 const PUBLIC_DIR = fileURLToPath(new URL('./public/', import.meta.url));
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase();
+// FR-19.5: the site address for links in e-mails. Only its origin is kept; a bad value stops the start.
+const APP_URL = process.env.APP_URL ? new URL(process.env.APP_URL).origin : null;
+/** The configured site address, otherwise http://localhost:<the real port>. */
+const appUrl = () => APP_URL ?? `http://localhost:${server.address().port}`;
 
 export const LIMITS = {
   username: { min: 3, max: 20 },
@@ -302,14 +306,16 @@ function clearLoginFailures(email) {
 
 const outbox = [];
 
-function sendResetMail(user, token) {
+function sendResetMail(user, token, req) {
   const sentAt = Date.now();
-  // A relative link, never built from the Host header; the token rides in the fragment,
-  // so it does not reach server logs or the Referer header.
+  // FR-19.5: an absolute link from APP_URL, never from Host, X-Forwarded-Host or Origin; the token
+  // rides in the fragment, so it does not reach server logs or the Referer header.
+  // [SEC-22] The link is built from the Host header: an attacker's host gets the victim's token. Password reset poisoning
+  const site = bug('SEC-22') ? `http://${req.headers.host}` : appUrl();
   outbox.push({
     to: user.email,
     subject: 'Reset your TaskFlow password',
-    link: `/reset.html#token=${token}`,
+    link: `${site}/reset.html#token=${token}`,
     sentAt: new Date(sentAt).toISOString(),
     expiresAt: new Date(sentAt + RESET_TTL_MS).toISOString(),
   });
@@ -677,7 +683,7 @@ async function handleApi(req, res, url) {
         db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
           sha256(token), user.id, now + RESET_TTL_MS,
         );
-        sendResetMail(user, token);
+        sendResetMail(user, token, req);
       }
     } else if (bug('SEC-11b')) {
       // [SEC-11b] User enumeration: unknown e-mails get a different answer. A07:2025, API2:2023, CWE-204
@@ -967,7 +973,7 @@ async function handleApi(req, res, url) {
   if (method === 'GET' && pathname === '/api/shared-tasks') {
     const rows = db
       .prepare(
-        `SELECT t.*, s.role AS access, u.username AS owner_username
+        `SELECT t.*, s.role AS access, u.username AS owner_username, u.email AS owner_email
            FROM task_shares s
            JOIN tasks t ON t.id = s.task_id
            JOIN users u ON u.id = t.owner_id
@@ -975,7 +981,13 @@ async function handleApi(req, res, url) {
           ORDER BY t.created_at DESC, t.rowid DESC`,
       )
       .all(user.id);
-    const tasks = rows.map((row) => ({ ...rowToTask(row), access: row.access, owner: { username: row.owner_username } }));
+    // FR-14.5: another user is described by id and username only.
+    // [SEC-23] The owner's email is sent to everyone the task is shared with. Excessive data exposure
+    const tasks = rows.map((row) => ({
+      ...rowToTask(row),
+      access: row.access,
+      owner: bug('SEC-23') ? { username: row.owner_username, email: row.owner_email } : { username: row.owner_username },
+    }));
     return send(res, 200, { tasks });
   }
 
@@ -1396,6 +1408,7 @@ if (enabledBugs.size > 0) {
   console.warn('WARNING: TaskFlow is running with planted defects. Never expose it to a network.');
   for (const id of enabledBugs) console.warn(`  ${id}  ${CATALOG[id]}`);
 }
+if (!APP_URL) console.warn('WARNING: APP_URL is not set; links in e-mails point to http://localhost:<port>.');
 if (DEV_OUTBOX) console.warn('WARNING: DEV_OUTBOX=1 serves password reset links at /api/dev/outbox. Development only.');
 if (DEV_FAULTS) console.warn('WARNING: DEV_FAULTS=1 serves /api/dev/fail, which raises an error on purpose. Development only.');
 // The real port, so PORT=0 (any free port) still prints a usable address.
