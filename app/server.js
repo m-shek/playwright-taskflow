@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { bug, enabledBugs, CATALOG } from './bugs.js';
 import { pagePolicy } from './csp.js';
 import { db, rowToTask, rowToUser } from './db.js';
+import { addColumn, BoardError, checkRoomForNewTask, closeGap, deleteColumn, moveCard, moveCardRacy, placeNewTask, prepareDoneChange, readBoard, updateColumn } from './board.js';
 import { checkLength, isBlank } from './public/text.js';
 import { isCalendarDate, isOverdue, isTimeZone, todayIn } from './public/dates.js';
 import { checkAttachment, contentDisposition, createUploadDir, displayName, BusyError, fetchImage, ImageError, sniff, stripJpegMetadata } from './files.js';
@@ -379,6 +380,29 @@ function validateTaskInput(body, { partial }) {
 
 const findTask = (id) => rowToTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(id));
 
+/**
+ * FR-18.3: optimistic locking. If-Match carries the version the client last saw. Sends the refusal
+ * and returns true when the request must not go on.
+ */
+function refusedByIfMatch(req, res, task) {
+  const ifMatch = req.headers['if-match'];
+  // [FN-07] If-Match is ignored: the last write silently wins. Lost update, CWE-362
+  if (ifMatch === undefined || ifMatch === '*' || bug('FN-07')) return false;
+  // Entity tags compare as exact strings: "01" is not the tag "1" the server sent.
+  const version = /^"(0|[1-9]\d{0,8})"$/.exec(ifMatch);
+  if (!version) {
+    fail(res, 400, 'If-Match must be a task version such as "3"');
+    return true;
+  }
+  if (Number(version[1]) !== task.version) {
+    send(res, 409, { error: { message: 'This task was changed by someone else. Reload it and try again' }, task }, {
+      ETag: `"${task.version}"`,
+    });
+    return true;
+  }
+  return false;
+}
+
 const publicAttachment = (row) => ({
   id: row.id,
   name: row.name,
@@ -702,7 +726,8 @@ async function handleApi(req, res, url) {
 
   // Read the body before taking authorization/task snapshots. While a body is
   // arriving, another request may revoke access, block a user or delete a task.
-  const needsBody = (method === 'PATCH' && (pathname === '/api/me' || /^\/api\/tasks\/[\w-]+$/.test(pathname))) ||
+  const needsBody = (method === 'PATCH' && (pathname === '/api/me' || /^\/api\/tasks\/[\w-]+(\/position)?$/.test(pathname) || /^\/api\/board\/columns\/[\w-]+$/.test(pathname))) ||
+    (method === 'POST' && pathname === '/api/board/columns') ||
     (method === 'PUT' && pathname === '/api/me/avatar') ||
     (method === 'POST' &&
       (pathname === '/api/tasks' || pathname === '/api/me/password' || /^\/api\/tasks\/[\w-]+\/(shares|comments)$/.test(pathname)));
@@ -900,11 +925,19 @@ async function handleApi(req, res, url) {
       // take the last free slot (FR-18.2).
       // [FN-05] Check-then-act across an await: a slow plan lookup lets parallel requests pass. Race, API6:2023, CWE-362
       if (bug('FN-05')) await new Promise((resolve) => setTimeout(resolve, 50));
+      // FR-26.3: the first column must have room for the new card.
+      try {
+        checkRoomForNewTask(user.id);
+      } catch (err) {
+        if (err instanceof BoardError) return fail(res, err.status, err.message);
+        throw err;
+      }
       const id = randomUUID();
       const { title, tags, priority, due = null } = result.value;
       db.prepare(
         'INSERT INTO tasks (id, owner_id, title, tags, priority, done, due, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
       ).run(id, user.id, title, JSON.stringify(tags), priority, due, new Date().toISOString());
+      placeNewTask(user.id, id);
       return send(res, 201, { task: findTask(id) });
     }
   }
@@ -1156,6 +1189,52 @@ async function handleApi(req, res, url) {
     return fail(res, 404, 'Not found');
   }
 
+  // ---------- kanban board (requirements 3.0) ----------
+  const boardError = (err) => {
+    if (err instanceof BoardError) return fail(res, err.status, err.message, err.field);
+    throw err;
+  };
+  if (pathname === '/api/board') {
+    if (method === 'GET') return send(res, 200, readBoard(user.id));
+    return fail(res, 404, 'Not found');
+  }
+  if (pathname === '/api/board/columns' && method === 'POST') {
+    try {
+      return send(res, 201, { column: addColumn(user.id, body) });
+    } catch (err) {
+      return boardError(err);
+    }
+  }
+  const columnRoute = pathname.match(/^\/api\/board\/columns\/([\w-]+)$/);
+  if (columnRoute && (method === 'PATCH' || method === 'DELETE')) {
+    try {
+      if (method === 'DELETE') {
+        deleteColumn(user.id, columnRoute[1]);
+        return send(res, 204);
+      }
+      return send(res, 200, { column: updateColumn(user.id, columnRoute[1], body) });
+    } catch (err) {
+      return boardError(err);
+    }
+  }
+  const positionRoute = pathname.match(/^\/api\/tasks\/([\w-]+)\/position$/);
+  if (positionRoute && method === 'PATCH') {
+    const task = findTask(positionRoute[1]);
+    const access = taskAccess(task, user);
+    if (!access) return fail(res, 404, 'Task not found');
+    // FR-26.2: the board is the owner's; people the task is shared with do not arrange it.
+    // [SEC-21] An editor of a shared task may move it on the owner's board. A01:2025, API5:2023, CWE-285
+    if (access !== 'owner' && !(access === 'editor' && bug('SEC-21'))) return fail(res, 403, 'Only the owner can move cards on the board');
+    if (refusedByIfMatch(req, res, task)) return;
+    try {
+      // [FN-24] The move yields between reading the column and writing the card: parallel moves share a position. Race, CWE-362
+      const saved = bug('FN-24') ? await moveCardRacy(task, body) : moveCard(task, body);
+      return send(res, 200, { task: saved }, { ETag: `"${saved.version}"` });
+    } catch (err) {
+      return boardError(err);
+    }
+  }
+
   const match = pathname.match(/^\/api\/tasks\/([\w-]+)$/);
   if (match) {
     const task = findTask(match[1]);
@@ -1166,19 +1245,7 @@ async function handleApi(req, res, url) {
     if (method === 'PATCH') {
       // [SEC-02a] Broken object level authorization: viewers are treated as editors. A01:2025, API1:2023, CWE-285
       if (access === 'viewer' && !bug('SEC-02a')) return fail(res, 403, 'You can only view this task');
-      // FR-18.3: optimistic locking. If-Match carries the version the client last saw.
-      const ifMatch = req.headers['if-match'];
-      // [FN-07] If-Match is ignored: the last write silently wins. Lost update, CWE-362
-      if (ifMatch !== undefined && ifMatch !== '*' && !bug('FN-07')) {
-        // Entity tags compare as exact strings: "01" is not the tag "1" the server sent.
-        const version = /^"(0|[1-9]\d{0,8})"$/.exec(ifMatch);
-        if (!version) return fail(res, 400, 'If-Match must be a task version such as "3"');
-        if (Number(version[1]) !== task.version) {
-          return send(res, 409, { error: { message: 'This task was changed by someone else. Reload it and try again' }, task }, {
-            ETag: `"${task.version}"`,
-          });
-        }
-      }
+      if (refusedByIfMatch(req, res, task)) return;
       const result = validateTaskInput(body, { partial: true });
       if (result.error) return fail(res, 422, ...result.error);
       const next = { ...task, ...result.value };
@@ -1186,9 +1253,20 @@ async function handleApi(req, res, url) {
       const changed = ['title', 'priority', 'done', 'due'].some((key) => next[key] !== task[key]) ||
         JSON.stringify(next.tags) !== JSON.stringify(task.tags);
       if (changed) {
+        // FR-24.4: a change of `done` moves the card to the done column or back to the first column.
+        let moveOnBoard = () => {};
+        if (next.done !== task.done) {
+          try {
+            moveOnBoard = prepareDoneChange(task, next.done);
+          } catch (err) {
+            if (err instanceof BoardError) return fail(res, err.status, err.message, 'done');
+            throw err;
+          }
+        }
         db.prepare('UPDATE tasks SET title = ?, tags = ?, priority = ?, done = ?, due = ?, version = version + 1 WHERE id = ?').run(
           next.title, JSON.stringify(next.tags), next.priority, next.done ? 1 : 0, next.due, task.id,
         );
+        moveOnBoard();
       }
       const saved = findTask(task.id);
       return send(res, 200, { task: saved }, { ETag: `"${saved.version}"` });
@@ -1196,7 +1274,9 @@ async function handleApi(req, res, url) {
     if (method === 'DELETE') {
       if (access !== 'owner') return fail(res, 403, 'Only the owner can delete this task');
       const files = db.prepare('SELECT stored_name FROM attachments WHERE task_id = ?').all(task.id);
+      const { column_id: columnId } = db.prepare('SELECT column_id FROM tasks WHERE id = ?').get(task.id);
       db.prepare('DELETE FROM tasks WHERE id = ?').run(task.id);
+      closeGap(columnId);
       await Promise.all(files.map((f) => removeStoredFile(f.stored_name)));
       forgetTaskAccess(task.id);
       return send(res, 204);

@@ -313,8 +313,10 @@ test('going Back to the previous user\'s page after logout and login shows an em
   await logIn(page, second);
 
   // History: tasks (first) → login → tasks (second). Two steps Back reach the first user's page.
-  await page.goBack();
-  await page.goBack();
+  // One history.go(-2), not two goBack(): in WebKit the second goBack can cancel the first while the
+  // login page is still loading ("Load request cancelled").
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL(/\/tasks\.html$/);
   await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
 });

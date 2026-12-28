@@ -275,3 +275,108 @@ textarea {
   font-weight: 600;
   margin-left: 8px;
 }
+
+/* Kanban board (requirements 3.0, UI-15…UI-19). */
+.page-nav a {
+  margin-right: 12px;
+}
+
+/* UI-19: the columns scroll sideways inside the board; the page itself does not. */
+.board {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.column {
+  flex: 0 0 260px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.column h2 {
+  font-size: 1rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.column .count {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* UI-18: a full column is marked in text as well, not by colour alone. */
+.column.full {
+  border-color: var(--danger);
+}
+
+.column.full .count {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.column.drop-target {
+  outline: 2px dashed var(--accent);
+}
+
+.cards {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  min-height: 48px;
+}
+
+.board-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 8px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+.board-card.dragging {
+  opacity: 0.5;
+}
+
+.board-card .card-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+}
+
+/* Touch dragging starts on the handle, so the rest of the card still scrolls the board. */
+.board-card .handle {
+  touch-action: none;
+  cursor: grab;
+  min-width: 24px;
+  min-height: 24px;
+  text-align: center;
+  user-select: none;
+}
+
+.column-settings summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin-top: 6px;
+}
+
+.column-settings .field input {
+  width: 100%;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

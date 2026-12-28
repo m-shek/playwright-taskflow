@@ -2,9 +2,23 @@
 
 # TaskFlow — status and next steps
 
-Updated: **2026-12-27**. PR #12–#16 are merged into `main`; `fix/backlog-2026-12` closes the backlog left after the December review.
+Updated: **2026-12-27**. PR #12–#17 are merged into `main`. The kanban board (F-01) is in progress on `feat/kanban-board`: requirements 3.0 approved and implemented (stages K1–K4).
 
-## Backlog after the December review (fix/backlog-2026-12)
+## Kanban board, stages K1–K4 (feat/kanban-board)
+
+| Area | Change |
+| --- | --- |
+| Requirements | [docs/requirements-v3.md](docs/requirements-v3.md) approved by the owner; two details settled while building: at least one column besides Done, and 403 for a user the task is shared with |
+| API | `GET /api/board`, `POST/PATCH/DELETE /api/board/columns`, `PATCH /api/tasks/:id/position` with If-Match; Done tied to the done flag; WIP limits on every path (moves, ticking done, new tasks). Logic in `app/board.js`, every change synchronous or in one transaction |
+| Data | `board_columns` table; `tasks.column_id` and `tasks.position` added to existing databases; tasks made before the board are placed on first use |
+| Defects | SEC-20, SEC-21, FN-24, FN-26, FN-27 with detectors and manual reports (54 in total) |
+| Board page (K2) | `/board.html`, linked from the task list: cards with tags, priority and the Overdue mark; mouse dragging and touch dragging by a handle; a keyboard "Move to" dialog (column and position); move announcements with focus kept on the card; card counts with the limit and a "full" mark; columns added, renamed, limited and deleted in place. Defects FN-25 and FN-29 (56 in total), 6 UI tests |
+| Failures and fast moves (K3) | A failed move (network, 409, 5xx) reloads the board from the server with a message; moves of one card are queued, so the last choice wins. Defects FN-22, FN-23, FN-28 (59 in total), 4 more UI tests |
+| Traceability | Reads spec 3.0; `IN_PROGRESS` in `scripts/traceability.mjs` lists requirements of stages not built yet (empty now) |
+
+Author self-check on Windows: typecheck passed; regular suite with coverage **616 passed** (pages 84.6% lines, 73.3% branches, above the 84/73 minimum); hunt and isolation for all 59 IDs; Firefox/WebKit 247 passed, 4 skipped; MCP 26 and report 10 tests passed; links and traceability checks passed (124 requirements: 119 automated, 5 another way).
+
+## Backlog after the December review (PR #17, merged)
 
 | Area | Change |
 | --- | --- |
@@ -97,7 +111,7 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 2. Raise the coverage thresholds as tests grow. What remains uncovered on the server is mostly planted-defect branches; on the pages, code that runs just before a page leaves on its own, which Chromium does not let a test measure.
 3. The items left after the December review are closed ([docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12)).
 4. SEC-18 and FN-11 are implemented (feat/planned-defects). Next candidates for new defects are in [docs/backlog.md](docs/backlog.md).
-5. Specify kanban F-01 as the next feature; implementation begins after the requirements are agreed.
+5. Kanban F-01: requirements approved ([docs/requirements-v3.md](docs/requirements-v3.md)); done (stages K1–K4); push and pull request after the owner's approval.
 
 ---
 
@@ -106,9 +120,23 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 # TaskFlow — состояние и следующие шаги
 
-Обновлено: **27.12.2026**. PR #12–#16 слиты в `main`; ветка `fix/backlog-2026-12` закрывает бэклог, оставшийся после декабрьского ревью.
+Обновлено: **27.12.2026**. PR #12–#17 слиты в `main`. Канбан-доска (F-01) в работе в ветке `feat/kanban-board`: ТЗ 3.0 согласовано и реализовано (этапы K1–K4).
 
-## Бэклог после декабрьского ревью (fix/backlog-2026-12)
+## Канбан-доска, этапы K1–K4 (feat/kanban-board)
+
+| Область | Изменение |
+| --- | --- |
+| Требования | [docs/requirements-v3.md](docs/requirements-v3.md#ru) согласовано владельцем; две детали уточнены при реализации: хотя бы одна колонка кроме Done и 403 для пользователя с доступом к задаче |
+| API | `GET /api/board`, `POST/PATCH/DELETE /api/board/columns`, `PATCH /api/tasks/:id/position` с If-Match; Done связана с флагом выполнения; лимиты WIP на всех путях (перенос, отметка выполнения, новая задача). Логика в `app/board.js`, каждое изменение синхронно или в одной транзакции |
+| Данные | Таблица `board_columns`; `tasks.column_id` и `tasks.position` добавляются в существующие базы; задачи, созданные до доски, ставятся на неё при первом обращении |
+| Дефекты | SEC-20, SEC-21, FN-24, FN-26, FN-27 с детекторами и ручными отчётами (всего 54) |
+| Страница доски (K2) | `/board.html`, ссылка из списка задач: карточки с тегами, приоритетом и отметкой Overdue; перетаскивание мышью и касанием за ручку; клавиатурный диалог «Move to» (колонка и позиция); объявление о переносе с фокусом на карточке; число карточек с лимитом и отметкой «full»; колонки добавляются, переименовываются, ограничиваются и удаляются на месте. Дефекты FN-25 и FN-29 (всего 56), 6 UI-тестов |
+| Сбои и быстрые переносы (K3) | Неудачный перенос (сеть, 409, 5xx) перезагружает доску с сервера и показывает сообщение; переносы одной карточки идут в очереди, поэтому побеждает последний выбор. Дефекты FN-22, FN-23, FN-28 (всего 59), ещё 4 UI-теста |
+| Трассировка | Читает ТЗ 3.0; `IN_PROGRESS` в `scripts/traceability.mjs` перечисляет требования ещё не сделанных этапов (сейчас пуст) |
+
+Самопроверка автором на Windows: typecheck пройден; обычный набор с покрытием — **616 прошли** (страницы: 84,6% строк, 73,3% ветвей, выше минимума 84/73); охота и изоляция по всем 59 ID; Firefox/WebKit — 247 прошли, 4 пропущены; тесты MCP (26) и витрины (10) прошли; проверки ссылок и трассировки пройдены (124 требования: 119 автотестами, 5 иначе).
+
+## Бэклог после декабрьского ревью (PR #17, слит)
 
 | Область | Изменение |
 | --- | --- |
@@ -201,4 +229,4 @@ Codex проверил приложение, MCP-сервер и CI; Claude пр
 2. Поднимать пороги покрытия по мере роста тестов. На сервере непокрытыми остаются в основном ветки встроенных дефектов, на страницах — код, который выполняется прямо перед уходом со страницы; такой код Chromium измерить не даёт.
 3. Пункты, оставшиеся после декабрьского ревью, закрыты ([docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026)).
 4. SEC-18 и FN-11 реализованы (feat/planned-defects). Следующие кандидаты в дефекты — в [docs/backlog.md](docs/backlog.md#ru).
-5. Описать канбан F-01 как следующую функцию; реализация — после согласования требований.
+5. Канбан F-01: требования согласованы ([docs/requirements-v3.md](docs/requirements-v3.md#ru)); сделан (этапы K1–K4); отправка и pull request — после одобрения владельца.
