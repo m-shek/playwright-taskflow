@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../../playwright-utils/fixtures';
 import type { ApiClient } from '../../playwright-utils/api-client';
-import { uniqueTitle } from '../../playwright-utils/test-data';
+import { uniqueTitle, dueText } from '../../playwright-utils/test-data';
 
 // Kanban board page, requirements 3.0 (UI-15…UI-19).
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -28,7 +28,7 @@ test('the task list links to the board; a card shows title, tags, priority and t
   const item = card(column(page, 'To do'), task.title);
   await expect(item).toContainText('ops');
   await expect(item).toContainText('high');
-  await expect(item).toContainText('Due 2000-01-01');
+  await expect(item).toContainText(dueText('2000-01-01'));
   await expect(item).toContainText('Overdue');
   await item.getByRole('link', { name: task.title }).click();
   await expect(page).toHaveURL(new RegExp(`/task\\.html\\?id=${task.id}$`));

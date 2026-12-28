@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, TOKEN_KEY } from '../../playwright-utils/fixtures';
-import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
+import { buildUser, uniqueTitle, dueText } from '../../playwright-utils/test-data';
 import { ApiClient } from '../../playwright-utils/api-client';
 
 // Browser branches that the page coverage report showed as never run: error answers, boundaries
@@ -16,7 +16,7 @@ async function openTask(page: Page, taskId: string) {
 }
 
 test.describe('Task list', () => {
-  test('an open task due in the future shows how many days are left', { tag: '@FR-17.4' }, async ({
+  test('an open task due in the future shows how many days are left, and one due today says so', { tag: ['@FR-17.4', '@FR-17.7'] }, async ({
     page,
     freshUser: { api },
     signIn,
@@ -32,10 +32,10 @@ test.describe('Task list', () => {
     await signIn(page, api.authToken!);
     await page.goto('/tasks.html');
     const due = (title: string) => page.getByTestId('task-item').filter({ hasText: title }).locator('.due');
-    await expect(due(tomorrow.title)).toHaveText(`Due ${tomorrow.due} · in 1 day`);
-    await expect(due(later.title)).toHaveText(`Due ${later.due} · in 3 days`);
-    await expect(due(today.title)).toHaveText(`Due ${today.due}`);
-    await expect(due(done.title)).toHaveText(`Due ${done.due}`);
+    await expect(due(tomorrow.title)).toHaveText(`${dueText(tomorrow.due!)} · in 1 day`);
+    await expect(due(later.title)).toHaveText(`${dueText(later.due!)} · in 3 days`);
+    await expect(due(today.title)).toHaveText(`${dueText(today.due!)} · today`);
+    await expect(due(done.title)).toHaveText(dueText(done.due!));
   });
 
   test('more than five tags are refused in the form before anything is sent', { tag: '@FR-3.3' }, async ({

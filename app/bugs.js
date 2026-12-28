@@ -32,6 +32,8 @@ export const CATALOG = {
   'SEC-17': 'The retired /api/v0 still serves any task without an owner check (A01:2025, API9:2023, CWE-862)',
   'SEC-20': 'A card can be moved into a column of another user\'s board (A01:2025, API1:2023, CWE-639)',
   'SEC-21': 'An editor of a shared task can move its card on the owner\'s board (A01:2025, API5:2023, CWE-285)',
+  'SEC-22': 'The password reset link is built from the Host header: reset poisoning (A07:2025, API2:2023, CWE-640)',
+  'SEC-23': 'The "Shared with me" list sends the owner\'s email (A01:2025, API3:2023, CWE-200)',
   'FN-01': 'Off-by-one page count hides the last page',
   'FN-02': 'Priority is sorted alphabetically',
   'FN-03': 'Overdue is decided by the UTC date, not by the user time zone',
@@ -62,6 +64,11 @@ export const CATALOG = {
   'FN-28': 'Moving a card out of Done leaves the task marked done',
   'FN-29': 'No keyboard alternative to dragging: the "Move" control on a card is not a button (WCAG 2.5.7, 2.1.1)',
   'FN-21': 'Search ignores Unicode normalisation: "café" typed two ways does not match',
+  'FN-30': 'A failed change of done in the task list is not rolled back: the task looks done',
+  'FN-31': 'A done task with a past date keeps the Overdue mark in the task list',
+  'FN-32': 'Less than 24 hours before the due day counts as "today": at 09:00 a task due tomorrow shows "today"',
+  'FN-33a': 'Due dates ignore the browser language: always the US format',
+  'FN-33b': 'A due date is read as UTC midnight and shown in the local zone: a day early west of UTC',
 };
 
 export function parseBugs(value = '') {

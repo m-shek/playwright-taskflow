@@ -26,3 +26,14 @@ export const ADMIN: NewUser = {
   email: 'admin@taskflow.test',
   password: 'Admin-pass-123',
 };
+
+/**
+ * "Due Dec 31, 2099" for "2099-12-31": the due date as the pages show it in the test language,
+ * en-US (playwright.config.ts). Built independently of the app's own formatDue (FR-17.8).
+ */
+export function dueText(due: string, locale = 'en-US'): string {
+  const [year, month, day] = due.split('-').map(Number);
+  const midnight = new Date(0);
+  midnight.setUTCFullYear(year, month - 1, day);
+  return `Due ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(midnight)}`;
+}

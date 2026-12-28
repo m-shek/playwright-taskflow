@@ -1,5 +1,5 @@
 import { test, expect } from '../../playwright-utils/fixtures';
-import { uniqueTitle } from '../../playwright-utils/test-data';
+import { uniqueTitle, dueText } from '../../playwright-utils/test-data';
 
 test('[FN-20 · stale derived state] moving the due date to the future clears the Overdue mark at once', async ({
   detects,
@@ -17,6 +17,6 @@ test('[FN-20 · stale derived state] moving the due date to the future clears th
   await page.getByLabel('Due date', { exact: true }).fill('2099-12-31');
   await page.getByRole('button', { name: 'Save date' }).click();
 
-  await expect(due).toContainText('Due 2099-12-31');
+  await expect(due).toContainText(dueText('2099-12-31'));
   await expect(due, 'FR-17.5: the mark follows the new date without a reload').not.toContainText('Overdue');
 });

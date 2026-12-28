@@ -51,6 +51,8 @@ export default defineConfig({
     : [['list'], ['html'], ['./playwright-utils/defect-reporter.ts']],
   use: {
     baseURL,
+    // FR-17.8: dates follow the browser language; one language everywhere keeps the expected texts stable.
+    locale: 'en-US',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -82,6 +84,8 @@ export default defineConfig({
           // AVATAR_TEST_ORIGIN: the image stand is on loopback; only its exact origin is exempt.
           env: {
             PORT: String(APP_PORT),
+            // FR-19.5: reset links point where the tests open the app.
+            APP_URL: baseURL,
             BUGS,
             ADMIN_EMAIL: ADMIN.email,
             DEV_OUTBOX: '1',

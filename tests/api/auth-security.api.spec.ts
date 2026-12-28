@@ -151,12 +151,15 @@ test.describe('Password change (FR-13.2)', () => {
 test.describe('Password reset (FR-19)', () => {
   test('sends a one-time link that is valid for 30 minutes and keeps the token out of the query', { tag: '@FR-19.2' }, async ({
     freshUser: { user, api },
+    baseURL,
   }) => {
     expect((await api.requestReset(user.email.toUpperCase())).status()).toBe(202);
     const [mail] = await api.outbox(user.email);
 
     expect(mail.to).toBe(user.email);
-    expect(mail.link).toMatch(/^\/reset\.html#token=[\w-]{43}$/);
+    // FR-19.5: an absolute link to APP_URL, which the test server sets to the address the tests use.
+    expect(mail.link.startsWith(`${new URL(baseURL!).origin}/reset.html#token=`), mail.link).toBe(true);
+    expect(mail.link).toMatch(/\/reset\.html#token=[\w-]{43}$/);
     expect(Date.parse(mail.expiresAt) - Date.parse(mail.sentAt)).toBe(30 * 60_000);
   });
 

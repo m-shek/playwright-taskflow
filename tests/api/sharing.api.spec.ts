@@ -123,3 +123,24 @@ test.describe('Sharing API', () => {
     });
   });
 });
+
+test('people a task is shared with never receive another user\'s email (FR-14.5)', { tag: '@FR-14.5' }, async ({ freshUser: owner, request }) => {
+  const editor = await anotherUser(request);
+  const viewer = await anotherUser(request);
+  const task = await owner.api.task({ title: uniqueTitle('Team task') });
+  expect((await owner.api.share(task.id, editor.user.username, 'editor')).status()).toBe(201);
+  expect((await owner.api.share(task.id, viewer.user.username, 'viewer')).status()).toBe(201);
+  expect((await editor.api.addComment(task.id, 'Editor was here')).status()).toBe(201);
+  expect((await owner.api.addComment(task.id, 'Owner was here')).status()).toBe(201);
+
+  for (const [name, reader] of [['editor', editor], ['viewer', viewer]] as const) {
+    const others = [owner, editor, viewer].filter((p) => p !== reader).map((p) => p.user.email);
+    for (const response of [await reader.api.sharedTasks(), await reader.api.getTask(task.id), await reader.api.comments(task.id)]) {
+      expect(response.status(), `${name}: ${response.url()}`).toBe(200);
+      const text = await response.text();
+      for (const email of others) expect(text, `${name}: ${response.url()}`).not.toContain(email);
+    }
+  }
+  const { tasks } = await (await viewer.api.sharedTasks()).json();
+  expect(tasks[0].owner).toEqual({ username: owner.user.username });
+});

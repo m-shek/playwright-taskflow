@@ -42,5 +42,18 @@ function utcMidnight(value) {
  */
 export const daysBetween = (from, to) => Math.round((utcMidnight(to) - utcMidnight(from)) / 86_400_000);
 
+/**
+ * FR-17.8: a due date in the medium style of the given language ("Dec 30, 2026", "30 дек. 2026 г.").
+ * Formatted at UTC midnight in UTC, so the calendar date is the same in every time zone.
+ * `bugs` is the browser's list of planted defects; the server never passes it.
+ */
+export function formatDue(due, locale, bugs = []) {
+  // [FN-33a] The browser language is ignored: every user gets the US format. Locale ignored
+  const language = bugs.includes('FN-33a') ? 'en-US' : locale;
+  // [FN-33b] "YYYY-MM-DD" is read as UTC midnight and shown in the local zone: a day early west of UTC. Time zone shift
+  if (bugs.includes('FN-33b')) return new Date(due).toLocaleDateString(language, { dateStyle: 'medium' });
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(utcMidnight(due));
+}
+
 /** FR-17.2: overdue when open and due before today; a task due today is not overdue. */
 export const isOverdue = (task, today) => !task.done && Boolean(task.due) && task.due < today;

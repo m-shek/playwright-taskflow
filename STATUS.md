@@ -2,7 +2,20 @@
 
 # TaskFlow — status and next steps
 
-Updated: **2026-12-27**. PR #12–#17 are merged into `main`. The kanban board (F-01) is in progress on `feat/kanban-board`: requirements 3.0 approved and implemented (stages K1–K4).
+Updated: **2026-12-28**. PR #12–#18 are merged into `main`; the kanban board (F-01) is in `main`. Spec 3.1 (five backlog candidates) is implemented on `docs/backlog-requirements`, stages B1–B4.
+
+## Backlog candidates, spec 3.1, stages B1–B4 (docs/backlog-requirements)
+
+| Area | Change |
+| --- | --- |
+| Requirements | [docs/requirements-v3-1.md](docs/requirements-v3-1.md): FR-3.15, FR-14.5, FR-17.6–17.8, FR-19.5; the owner accepted every proposal Q-B1…Q-B6 |
+| Task list (B1) | A failed change of done reloads the list from the server; a done task is never overdue; "· today" for an open task due today, and days left by calendar date only |
+| Dates (B2) | `formatDue` in `dates.js`: the medium style of the browser language at UTC midnight on the list, the task page and the board; API and CSV keep `YYYY-MM-DD`. Tests use `dueText()`; Playwright locale pinned to `en-US` |
+| Reset links and shared data (B3) | Absolute reset links from `APP_URL` (never from request headers; `localhost` with a warning when unset); the shared list describes the owner by username only |
+| Defects | FN-30, FN-31, FN-32, FN-33a, FN-33b, SEC-22, SEC-23 with detectors and manual reports (66 in total) |
+| Tests | 14 new tests plus 7 detectors; the FN-18 detector now waits for the first load before filtering (a late first answer could redraw the unfiltered list) |
+
+Author self-check on Windows: typecheck passed; regular suite with coverage **637 passed** (pages 84.9% lines, 73.3% branches, above the 84/73 minimum); hunt and isolation for all 66 IDs; Firefox/WebKit 285 passed, 4 skipped; MCP 26, MCP hunt e2e and report 10 tests passed; links and traceability checks passed (130 requirements, all covered).
 
 ## Kanban board, stages K1–K4 (feat/kanban-board)
 
@@ -120,7 +133,20 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 
 # TaskFlow — состояние и следующие шаги
 
-Обновлено: **27.12.2026**. PR #12–#17 слиты в `main`. Канбан-доска (F-01) в работе в ветке `feat/kanban-board`: ТЗ 3.0 согласовано и реализовано (этапы K1–K4).
+Обновлено: **28.12.2026**. PR #12–#18 слиты в `main`; канбан-доска (F-01) в `main`. ТЗ 3.1 (пять кандидатов из бэклога) реализовано в ветке `docs/backlog-requirements`, этапы B1–B4.
+
+## Кандидаты из бэклога, ТЗ 3.1, этапы B1–B4 (docs/backlog-requirements)
+
+| Область | Изменение |
+| --- | --- |
+| Требования | [docs/requirements-v3-1.md](docs/requirements-v3-1.md#ru): FR-3.15, FR-14.5, FR-17.6–17.8, FR-19.5; владелец принял все предложения Q-B1…Q-B6 |
+| Список задач (B1) | Неудачное изменение done перезагружает список с сервера; выполненная задача не бывает просроченной; «· today» у открытой задачи со сроком сегодня, оставшиеся дни — только по календарной дате |
+| Даты (B2) | `formatDue` в `dates.js`: средний стиль языка браузера в полночь UTC в списке, на странице задачи и на доске; API и CSV остаются в `YYYY-MM-DD`. Тесты пользуются `dueText()`; язык Playwright закреплён как `en-US` |
+| Ссылки сброса и общие данные (B3) | Полные ссылки сброса из `APP_URL` (никогда из заголовков запроса; без него — `localhost` с предупреждением); общий список описывает владельца только именем |
+| Дефекты | FN-30, FN-31, FN-32, FN-33a, FN-33b, SEC-22, SEC-23 с детекторами и ручными отчётами (всего 66) |
+| Тесты | 14 новых тестов и 7 детекторов; детектор FN-18 теперь ждёт первой загрузки перед фильтром (поздний первый ответ мог перерисовать нефильтрованный список) |
+
+Самопроверка автором на Windows: typecheck пройден; обычный набор с покрытием **637 passed** (страницы 84,9% строк, 73,3% ветвлений, выше минимума 84/73); охота и изоляция всех 66 ID; Firefox/WebKit 285 passed, 4 skipped; MCP 26, MCP hunt e2e и витрина 10 тестов пройдены; проверки ссылок и трассировки пройдены (130 требований, все покрыты).
 
 ## Канбан-доска, этапы K1–K4 (feat/kanban-board)
 

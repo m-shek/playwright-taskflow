@@ -1,5 +1,13 @@
 **English** · [Русский](#ru)
 
+# Backlog candidates, spec 3.1 — 2026-12-28
+
+- **Rollback in the list reloads, as on the board.** A failed change of done no longer keeps what the browser ticked on its own: the list is fetched again, so the checkbox, the row and the summary show what the server has (FR-3.15).
+- **One date formatter for every page.** `formatDue` in `dates.js` formats a due date at UTC midnight with `timeZone: 'UTC'` and the medium style of `navigator.language`, so the calendar date never moves with the zone. The API, the CSV export and the date input keep `YYYY-MM-DD`; interface text stays English. The Playwright config pins `locale: 'en-US'`, and tests compare with `dueText()`, built independently of the app.
+- **FN-32 was narrowed while building.** Counting days from this moment broke the FN-14 detector with only FN-32 on: both defects then gave the same wrong count across the DST change. FN-32 now affects only the last 24 hours before the due day, which is the backlog idea ("0 days left with 23 hours to go") and leaves FN-14 alone.
+- **Reset links come from `APP_URL`.** The link used to be relative, which could not be poisoned but is useless in a real e-mail client. Now it is absolute and built from the configured origin only; a bad value stops the start, and without one the server uses `http://localhost:<real port>` and warns. Tests forge `Host` through `node:http`, because a browser-like client may rewrite it.
+- **Other users are described by an explicit field list.** The shared list sends `owner: { username }`; SEC-23 shows what copying a database row does.
+
 # Kanban board, stage K3 — 2026-12-27
 
 - **Rollback reloads, it does not reverse.** After a failed move the page asks the server for the board instead of undoing its own step: whatever happened meanwhile (another tab, a partial failure), the board shows what is saved.
@@ -79,6 +87,14 @@ Codex reviewed the app, the MCP server and CI (read-only); Claude reviewed the t
 
 <a id="ru"></a>
 [English](#quality-decisions--2026-12-26) · **Русский**
+
+# Кандидаты из бэклога, ТЗ 3.1 — 28.12.2026
+
+- **Откат в списке — перезагрузка, как на доске.** Неудачное изменение done больше не оставляет то, что браузер отметил сам: список запрашивается заново, и флажок, строка и сводка показывают то, что есть на сервере (FR-3.15).
+- **Один форматтер дат для всех страниц.** `formatDue` в `dates.js` форматирует срок в полночь UTC с `timeZone: 'UTC'` средним стилем `navigator.language`, поэтому календарная дата не сдвигается с поясом. API, выгрузка CSV и поле ввода остаются в `YYYY-MM-DD`; тексты интерфейса остаются английскими. В конфиге Playwright закреплён `locale: 'en-US'`, а тесты сравнивают с `dueText()`, который построен независимо от приложения.
+- **FN-32 сужен при реализации.** Счёт дней от текущего момента ронял детектор FN-14 при одном включённом FN-32: оба дефекта давали один и тот же неверный счёт через переход на летнее время. Теперь FN-32 действует только в последние 24 часа перед днём срока — это и есть идея из бэклога («осталось 0 дней, когда до срока 23 часа») — и не трогает FN-14.
+- **Ссылки сброса строятся из `APP_URL`.** Раньше ссылка была относительной: подменить её нельзя, но в настоящем почтовом клиенте она бесполезна. Теперь она полная и строится только из настроенного origin; неверное значение останавливает запуск, а без него сервер берёт `http://localhost:<реальный порт>` и предупреждает. Тесты подменяют `Host` через `node:http`, потому что клиент, похожий на браузер, может его переписать.
+- **Другие пользователи описываются явным списком полей.** Общий список отдаёт `owner: { username }`; SEC-23 показывает, к чему приводит копирование строки базы.
 
 # Канбан-доска, этап K3 — 27.12.2026
 
