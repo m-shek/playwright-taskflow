@@ -96,7 +96,7 @@
       import { api, session, showError, enabledBugs, markReady, TOKEN_KEY } from '/api.js';
       import { renderMarkup, renderMarkupUnsafe } from '/markup.js';
       import { countChars, checkLength, truncateChars } from '/text.js';
-      import { isOverdue, todayIn } from '/dates.js';
+      import { formatDue, isOverdue, todayIn } from '/dates.js';
       import { modal } from '/modal.js';
 
       // R-06: remember where the visitor wanted to go; the login page returns here.
@@ -128,7 +128,7 @@
         const line = document.getElementById('task-due');
         const date = document.createElement('span');
         date.id = 'task-due-date';
-        date.textContent = task.due ? `Due ${task.due}` : 'No due date';
+        date.textContent = task.due ? `Due ${formatDue(task.due, navigator.language, bugs)}` : 'No due date';
         line.replaceChildren(date);
         const today = todayIn(me.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
         if (isOverdue(task, today)) {
@@ -376,7 +376,7 @@
           const { task } = await call('PATCH', `/api/tasks/${encodeURIComponent(taskId)}`, { due }, { 'If-Match': `"${current.version}"` });
           current = task;
           // [FN-20] Only the date text is replaced: the Overdue mark computed on load stays. Stale derived state
-          if (bugs.includes('FN-20')) document.getElementById('task-due-date').textContent = task.due ? `Due ${task.due}` : 'No due date';
+          if (bugs.includes('FN-20')) document.getElementById('task-due-date').textContent = task.due ? `Due ${formatDue(task.due, navigator.language, bugs)}` : 'No due date';
           else showDue(task);
         } catch (err) {
           showError(error, err.status === 409 ? 'This task was changed elsewhere. Reload the page and try again.' : err.message);

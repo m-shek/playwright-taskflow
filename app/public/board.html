@@ -59,7 +59,7 @@
 
     <script type="module">
       import { api, session, showError, enabledBugs, markReady } from '/api.js';
-      import { isOverdue, todayIn } from '/dates.js';
+      import { formatDue, isOverdue, todayIn } from '/dates.js';
 
       if (!session.token) location.replace('/');
       const bugs = await enabledBugs;
@@ -125,7 +125,7 @@
         meta.className = 'hint';
         meta.textContent = task.priority;
         if (task.due) {
-          meta.textContent += ` · Due ${task.due}`;
+          meta.textContent += ` · Due ${formatDue(task.due, navigator.language, bugs)}`;
           if (isOverdue(task, todayIn(timeZone))) {
             const badge = document.createElement('span');
             badge.className = 'overdue';

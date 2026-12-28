@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect } from '../../playwright-utils/fixtures';
 import { ApiClient } from '../../playwright-utils/api-client';
-import { buildUser, uniqueTitle } from '../../playwright-utils/test-data';
+import { buildUser, uniqueTitle, dueText } from '../../playwright-utils/test-data';
 
 // Stage 5 in the browser: due dates, the overdue badge, the summary and edit conflicts.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -29,7 +29,7 @@ test.describe('Due date by role (FR-17.5)', () => {
     await page.getByRole('button', { name: 'Save date', exact: true }).click();
 
     const due = page.getByTestId('task-due');
-    await expect(due).toHaveText('Due 2099-12-31');
+    await expect(due).toHaveText(dueText('2099-12-31'));
     await expect(due).not.toContainText('Overdue');
     expect((await (await owner.getTask(task.id)).json()).task.due).toBe('2099-12-31');
   });
@@ -42,7 +42,7 @@ test.describe('Due date by role (FR-17.5)', () => {
   }) => {
     await sharedLateTask('viewer', owner, request, page, signIn);
 
-    await expect(page.getByTestId('task-due')).toContainText('Due 2000-01-01');
+    await expect(page.getByTestId('task-due')).toContainText(dueText('2000-01-01'));
     await expect(page.getByRole('button', { name: 'Save date', exact: true })).toBeHidden();
     await expect(page.getByLabel('Due date', { exact: true })).toBeHidden();
   });
@@ -68,7 +68,7 @@ test('due date changes and clearing survive API reads and page reloads', {
   await dateInput.fill('2099-12-31');
   await page.getByRole('button', { name: 'Save date', exact: true }).click();
 
-  await expect(due).toHaveText('Due 2099-12-31');
+  await expect(due).toHaveText(dueText('2099-12-31'));
   await expect(due).not.toContainText('Overdue');
   // Read independently of the PATCH response: a plausible UI update is not proof of storage.
   const saved = await api.getTask(task.id);
@@ -83,7 +83,7 @@ test('due date changes and clearing survive API reads and page reloads', {
   });
   await page.reload();
   await expect(dateInput).toHaveValue('2099-12-31');
-  await expect(due).toHaveText('Due 2099-12-31');
+  await expect(due).toHaveText(dueText('2099-12-31'));
 
   await dateInput.fill('');
   await page.getByRole('button', { name: 'Save date', exact: true }).click();
@@ -120,7 +120,7 @@ test('a task created with a due date shows it, and a past date is marked overdue
   await page.getByRole('button', { name: 'Add task' }).click();
 
   const row = page.getByTestId('task-item').filter({ hasText: late });
-  await expect(row).toContainText('Due 2000-01-01');
+  await expect(row).toContainText(dueText('2000-01-01'));
   await expect(row).toContainText('Overdue');
   expect((await api.taskPage()).tasks[0].due).toBe('2000-01-01');
 });
@@ -134,7 +134,7 @@ test('a done task is not marked overdue, and a task without a date shows no date
   await page.goto('/tasks.html');
 
   const row = (title: string) => page.getByTestId('task-item').filter({ hasText: title });
-  await expect(row(finished.title)).toContainText('Due 2000-01-01');
+  await expect(row(finished.title)).toContainText(dueText('2000-01-01'));
   await expect(row(finished.title)).not.toContainText('Overdue');
   await expect(row(undated.title)).not.toContainText('Due');
 });
@@ -216,7 +216,7 @@ test.describe('with a profile time zone', () => {
     await page.goto('/tasks.html');
 
     const row = page.getByTestId('task-item').filter({ hasText: task.title });
-    await expect(row).toContainText('Due 2030-06-15');
+    await expect(row).toContainText(dueText('2030-06-15'));
     await expect(row).toContainText('Overdue');
   });
 });

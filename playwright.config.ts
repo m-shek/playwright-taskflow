@@ -51,6 +51,8 @@ export default defineConfig({
     : [['list'], ['html'], ['./playwright-utils/defect-reporter.ts']],
   use: {
     baseURL,
+    // FR-17.8: dates follow the browser language; one language everywhere keeps the expected texts stable.
+    locale: 'en-US',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

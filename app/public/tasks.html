@@ -99,7 +99,7 @@
     <script type="module">
       import { api, session, DRAFT_KEY, TOKEN_KEY, showError, enabledBugs, markReady } from '/api.js';
       import { countChars, checkLength } from '/text.js';
-      import { daysBetween, isOverdue, todayIn } from '/dates.js';
+      import { daysBetween, formatDue, isOverdue, todayIn } from '/dates.js';
 
       if (!session.token) location.replace('/');
       // UI-13: the page is built for the token it was opened with (read in <head>, before the form existed).
@@ -256,7 +256,10 @@
             await api('PATCH', `/api/tasks/${task.id}`, { done: checkbox.checked }, { 'If-Match': `"${task.version}"` });
           } catch (err) {
             showError(listError, err.status === 409 ? 'This task was changed elsewhere. The list has been refreshed.' : err.message);
+            // [FN-30] A failed change of done is not rolled back: the checkbox keeps the state the server refused. Optimistic update without rollback
+            if (bugs.includes('FN-30')) return;
           }
+          // FR-3.15: after success or failure the row and the counters show what the server has.
           await loadTasks();
         });
 
@@ -278,15 +281,24 @@
         if (task.due) {
           const due = document.createElement('span');
           due.className = 'due';
-          due.textContent = `Due ${task.due}`;
-          // FR-17.4: an open task with a future date shows how many calendar days are left.
+          due.textContent = `Due ${formatDue(task.due, navigator.language, bugs)}`;
+          // FR-17.4, FR-17.7: an open task shows how many calendar days are left, or "today";
+          // the number depends on today's date in the user's zone, not on the time of day.
           // [FN-14] Days counted as hours between local midnights / 24: the spring DST day has 23 hours. Daylight saving time
-          const left = bugs.includes('FN-14')
+          let left = bugs.includes('FN-14')
             ? Math.floor((new Date(`${task.due}T00:00`) - new Date(`${today()}T00:00`)) / 86_400_000)
             : daysBetween(today(), task.due);
+          // [FN-32] Less than 24 hours before the due day begins counts as "today": at 09:00 "tomorrow" becomes "today". Date arithmetic on instants
+          if (bugs.includes('FN-32')) {
+            const hours = (new Date(`${task.due}T00:00`) - Date.now()) / 3_600_000;
+            if (hours > 0 && hours < 24) left = 0;
+          }
           if (!task.done && left > 0) due.textContent += ` · in ${left} ${left === 1 ? 'day' : 'days'}`;
+          if (!task.done && left === 0) due.textContent += ' · today';
           title.append(due);
-          if (isOverdue(task, today())) {
+          // FR-17.6: a done task is never overdue.
+          // [FN-31] The list checks only the date and forgets done: a finished task keeps the Overdue mark. Stale derived state
+          if (bugs.includes('FN-31') ? task.due < today() : isOverdue(task, today())) {
             const badge = document.createElement('span');
             badge.className = 'overdue';
             badge.textContent = 'Overdue';
