@@ -314,8 +314,9 @@ test('going Back to the previous user\'s page after logout and login shows an em
 
   // History: tasks (first) → login → tasks (second). Two steps Back reach the first user's page.
   // One history.go(-2), not two goBack(): in WebKit the second goBack can cancel the first while the
-  // login page is still loading ("Load request cancelled").
-  await page.evaluate(() => history.go(-2));
+  // login page is still loading ("Load request cancelled"). Started on the next tick, so evaluate returns
+  // before the navigation destroys its context ("Execution context was destroyed", seen once in CI).
+  await page.evaluate(() => void setTimeout(() => history.go(-2)));
   await expect(page).toHaveURL(/\/tasks\.html$/);
   await expect(page.getByText(`Signed in as ${second.username}`)).toBeVisible();
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('');
