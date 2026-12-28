@@ -111,7 +111,7 @@ Stages 1–7 and the maintenance of 2026-12-14 are merged and published: [secure
 2. Raise the coverage thresholds as tests grow. What remains uncovered on the server is mostly planted-defect branches; on the pages, code that runs just before a page leaves on its own, which Chromium does not let a test measure.
 3. The items left after the December review are closed ([docs/backlog.md](docs/backlog.md#5-open-after-the-review-of-2026-12)).
 4. SEC-18 and FN-11 are implemented (feat/planned-defects). Next candidates for new defects are in [docs/backlog.md](docs/backlog.md).
-5. Kanban F-01: requirements approved ([docs/requirements-v3.md](docs/requirements-v3.md)); done (stages K1–K4); push and pull request after the owner's approval.
+5. Kanban F-01: requirements approved ([docs/requirements-v3.md](docs/requirements-v3.md)); done (stages K1–K4); merged in PR #18.
 
 ---
 
@@ -229,4 +229,4 @@ Codex проверил приложение, MCP-сервер и CI; Claude пр
 2. Поднимать пороги покрытия по мере роста тестов. На сервере непокрытыми остаются в основном ветки встроенных дефектов, на страницах — код, который выполняется прямо перед уходом со страницы; такой код Chromium измерить не даёт.
 3. Пункты, оставшиеся после декабрьского ревью, закрыты ([docs/backlog.md](docs/backlog.md#5-открыто-после-ревью-122026)).
 4. SEC-18 и FN-11 реализованы (feat/planned-defects). Следующие кандидаты в дефекты — в [docs/backlog.md](docs/backlog.md#ru).
-5. Канбан F-01: требования согласованы ([docs/requirements-v3.md](docs/requirements-v3.md#ru)); сделан (этапы K1–K4); отправка и pull request — после одобрения владельца.
+5. Канбан F-01: требования согласованы ([docs/requirements-v3.md](docs/requirements-v3.md#ru)); сделан (этапы K1–K4); слит в PR #18.
