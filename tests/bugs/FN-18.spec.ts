@@ -13,6 +13,8 @@ test('[FN-18 · state in the URL] a link copied with the Open filter opens the s
   await api.updateTask(done.id, { done: true });
   await signIn(page, api.authToken!);
   await page.goto('/tasks.html');
+  // The first load ends before the click: otherwise its late answer can redraw the unfiltered list.
+  await expect(page.getByTestId('task-item')).toHaveCount(2);
   await page.getByRole('group', { name: 'Filter tasks' }).getByRole('button', { name: 'Open' }).click();
   await expect(page.getByTestId('task-item')).toHaveCount(1);
 

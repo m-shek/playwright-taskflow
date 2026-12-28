@@ -5,7 +5,7 @@
 
 | | |
 | --- | --- |
-| Version | 3.1 (draft, waiting for the owner's decisions in section 5) |
+| Version | 3.1 (approved by the owner on 2026-12-28; implemented in stages B1–B4 on 2026-12-28, see section 6) |
 | Based on | [Specification 1.0](requirements.md), [specification 2.0](requirements-v2.md), [specification 3.0](requirements-v3.md), [backlog section 1](backlog.md), [bug catalogue](bug-catalog.md) |
 | Date | 2026-12-28 |
 | Scope | Five backlog candidates the owner chose on 2026-12-28: IDEA-FN-01…04, IDEA-SEC-20, IDEA-SEC-06b |
@@ -14,6 +14,8 @@
 
 Each candidate is a bug class the project does not show yet: a UI that shows a state the server does not have, date logic that depends on the time of day or the language, a link poisoned through the `Host` header, and personal data leaking through a shared object. Each needs a small feature or an explicit rule first; the defect is then planted against that rule.
 
+One detail was settled while building: the first FN-32 variant (days counted from this moment) made the FN-14 detector fail with only FN-32 on, so FN-32 was narrowed to the last 24 hours before the due day.
+
 Two backlog IDs are taken by the kanban defects, so the new defects get new numbers: IDEA-SEC-20 becomes SEC-22 and IDEA-SEC-06b becomes SEC-23.
 
 ## 2. Requirements
@@ -21,7 +23,7 @@ Two backlog IDs are taken by the kanban defects, so the new defects get new numb
 | ID | Requirement | Defects |
 | --- | --- | --- |
 | FR-3.15 | When a change of `done` from the task list fails (network error, 409, 5xx), the checkbox, the row and the counters return to the state the server has, and a message says why. A task never looks done in the list while the server has it open, or the other way round. | FN-30 |
-| FR-14.5 | Responses about a shared task describe the owner and the other participants by `id` and `username` only. Email, role, password hash and other profile fields of one user never reach another user, in any response (as SEC-06 for one's own profile). | SEC-23 |
+| FR-14.5 | Responses about a shared task describe the owner and the other participants by `id` and `username` only. Email, account role, password hash and other profile fields of one user never reach another user, in any response (as SEC-06 for one's own profile). | SEC-23 |
 | FR-17.6 | A done task is never overdue: no "Overdue" mark in the list, on the task page or on the board, and it is not counted in `overdue` of `GET /api/stats`. Unticking `done` brings the mark back if the date has passed. | FN-31 |
 | FR-17.7 | An open task due today shows "· today" after the date. The number of days left (FR-17.4) depends only on today's calendar date in the user's time zone, not on the time of day: at 00:05 and at 23:55 the same task shows the same number. | FN-32 |
 | FR-17.8 | Due dates in the list, on the task page and on the board are shown in the format of the browser language (`navigator.language`), with the medium date style: "Dec 30, 2026" for `en-US`, "30 дек. 2026 г." for `ru-RU`. The shown date is the same calendar date in every time zone. The API, the CSV export and the date input keep `YYYY-MM-DD`; the interface text stays English. | FN-33a, FN-33b |
@@ -47,9 +49,11 @@ Each defect gets a switch, one detector and a manual report, as all current defe
 - Relative dates ("tomorrow", "next Monday"): only "· today" and "in N days".
 - Rollback of other optimistic actions in the list: only `done` (FR-3.15); the board already has FR-26.4.
 
-## 5. Questions for the owner
+## 5. Decisions
 
-| ID | Question | Proposal |
+The owner accepted every proposal below on 2026-12-28.
+
+| ID | Question | Decision |
 | --- | --- | --- |
 | Q-B1 | IDEA-FN-04 holds two different bugs: the language is ignored, and the date shifts by a day in some zones. One defect or two? | Two, FN-33a and FN-33b, as FN-04a/b: the shift is the more realistic bug and catches people who only test in their own zone |
 | Q-B2 | Where does the date format come from: the browser language or a new profile field? | The browser language (`navigator.language`): no new field, and Playwright sets it with `locale` per context |
@@ -78,7 +82,7 @@ Every stage ends with green CI in both modes. Page coverage is close to its mini
 
 | | |
 | --- | --- |
-| Версия | 3.1 (черновик, ждёт решений владельца из раздела 5) |
+| Версия | 3.1 (согласована владельцем 28.12.2026; реализована в этапах B1–B4 28.12.2026, см. раздел 6) |
 | Основа | [ТЗ 1.0](requirements.md#ru), [ТЗ 2.0](requirements-v2.md#ru), [ТЗ 3.0](requirements-v3.md#ru), [бэклог, раздел 1](backlog.md#ru), [каталог дефектов](bug-catalog.md#ru) |
 | Дата | 2026-12-28 |
 | Объём | Пять кандидатов из бэклога, выбранных владельцем 28.12.2026: IDEA-FN-01…04, IDEA-SEC-20, IDEA-SEC-06b |
@@ -87,6 +91,8 @@ Every stage ends with green CI in both modes. Page coverage is close to its mini
 
 Каждый кандидат — класс ошибок, которого в проекте ещё нет: интерфейс показывает состояние, которого нет на сервере; логика дат зависит от времени суток или языка; ссылка подменяется через заголовок `Host`; личные данные утекают через общий объект. Для каждого сначала нужна небольшая функция или явное правило, а дефект закладывается против этого правила.
 
+Одна деталь уточнена при реализации: первый вариант FN-32 (дни от текущего момента) ронял детектор FN-14 при одном включённом FN-32, поэтому FN-32 сужен до последних 24 часов перед днём срока.
+
 Два номера из бэклога заняты дефектами канбана, поэтому новые дефекты получают новые номера: IDEA-SEC-20 становится SEC-22, IDEA-SEC-06b — SEC-23.
 
 ## 2. Требования
@@ -94,7 +100,7 @@ Every stage ends with green CI in both modes. Page coverage is close to its mini
 | ID | Требование | Дефекты |
 | --- | --- | --- |
 | FR-3.15 | Если изменение `done` из списка задач не удалось (обрыв сети, 409, 5xx), флажок, строка и счётчики возвращаются к состоянию сервера, а сообщение объясняет причину. Задача никогда не выглядит выполненной в списке, если на сервере она открыта, и наоборот. | FN-30 |
-| FR-14.5 | Ответы об общей задаче описывают владельца и других участников только полями `id` и `username`. Email, роль, хеш пароля и другие поля профиля одного пользователя никогда не попадают к другому ни в одном ответе (как SEC-06 для собственного профиля). | SEC-23 |
+| FR-14.5 | Ответы об общей задаче описывают владельца и других участников только полями `id` и `username`. Email, роль аккаунта, хеш пароля и другие поля профиля одного пользователя никогда не попадают к другому ни в одном ответе (как SEC-06 для собственного профиля). | SEC-23 |
 | FR-17.6 | Выполненная задача никогда не просрочена: нет отметки «Overdue» ни в списке, ни на странице задачи, ни на доске, и она не входит в `overdue` в `GET /api/stats`. Если снять `done`, а срок прошёл, отметка возвращается. | FN-31 |
 | FR-17.7 | У открытой задачи со сроком сегодня после даты стоит «· today». Число оставшихся дней (FR-17.4) зависит только от сегодняшней календарной даты в часовом поясе пользователя, а не от времени суток: в 00:05 и в 23:55 одна и та же задача показывает одно и то же число. | FN-32 |
 | FR-17.8 | Сроки в списке, на странице задачи и на доске показываются в формате языка браузера (`navigator.language`), средним стилем: «Dec 30, 2026» для `en-US`, «30 дек. 2026 г.» для `ru-RU`. Показанная дата — та же календарная дата в любом часовом поясе. API, выгрузка CSV и поле ввода даты остаются в `YYYY-MM-DD`; тексты интерфейса остаются английскими. | FN-33a, FN-33b |
@@ -120,9 +126,11 @@ Every stage ends with green CI in both modes. Page coverage is close to its mini
 - Относительные даты («завтра», «в следующий понедельник»): только «· today» и «in N days».
 - Откат других оптимистичных действий в списке: только `done` (FR-3.15); у доски уже есть FR-26.4.
 
-## 5. Вопросы владельцу
+## 5. Решения
 
-| ID | Вопрос | Предложение |
+Владелец принял все предложения ниже 28.12.2026.
+
+| ID | Вопрос | Решение |
 | --- | --- | --- |
 | Q-B1 | В IDEA-FN-04 две разные ошибки: язык игнорируется, и дата сдвигается на день в некоторых поясах. Один дефект или два? | Два, FN-33a и FN-33b, как FN-04a/b: сдвиг — более жизненная ошибка, её пропускают те, кто проверяет только в своём поясе |
 | Q-B2 | Откуда берётся формат даты: язык браузера или новое поле профиля? | Язык браузера (`navigator.language`): нового поля нет, а Playwright задаёт его через `locale` для каждого контекста |

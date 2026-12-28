@@ -17,14 +17,14 @@ Candidate IDs are not executable `BUGS` values. The former FN-12…FN-17 candida
 
 | ID | Defect | Feature | Registry | How to catch | Gemini | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| IDEA-FN-01 | Optimistic update without rollback: on a network drop the task looks done | "Done" checkbox | — | `page.route(...).abort()`, then reload: the state matches the server | 1 | candidate |
-| IDEA-FN-02 | The "overdue" badge is lit on a done task | Due dates (stage 5) | — | `page.clock` + badge check | 44 | candidate |
-| IDEA-FN-03 | "0 days left" when the deadline is 23 hours away | Due dates (stage 5) | — | `page.clock` at the day boundary | 47 | candidate |
-| IDEA-FN-04 | The date format does not follow the locale | Due dates (stage 5) | — | Contexts `locale: 'ru-RU'` and `'en-US'` | 45 | candidate |
+| IDEA-FN-01 | Optimistic update without rollback: on a network drop the task looks done | "Done" checkbox | — | `page.route(...).abort()`, then reload: the state matches the server | 1 | done as FN-30: [requirements-v3-1.md](requirements-v3-1.md) |
+| IDEA-FN-02 | The "overdue" badge is lit on a done task | Due dates (stage 5) | — | `page.clock` + badge check | 44 | done as FN-31: [requirements-v3-1.md](requirements-v3-1.md) |
+| IDEA-FN-03 | "0 days left" when the deadline is 23 hours away | Due dates (stage 5) | — | `page.clock` at the day boundary | 47 | done as FN-32: [requirements-v3-1.md](requirements-v3-1.md) |
+| IDEA-FN-04 | The date format does not follow the locale | Due dates (stage 5) | — | Contexts `locale: 'ru-RU'` and `'en-US'` | 45 | done as FN-33a/b: [requirements-v3-1.md](requirements-v3-1.md) |
 | IDEA-FN-05 | A blank screen from outdated settings in `localStorage` | Saved filters | A10:2025 | Inject the old format through `addInitScript` | 82 | idea |
 | IDEA-FN-06 | A keyboard shortcut fires while typing text | Keyboard shortcuts (section 2) | — | Typing in the search field does not open a dialog | 87 | idea |
-| IDEA-SEC-20 | The password reset link is built from the `Host` header (reset link poisoning) | Password reset (stage 3) | A07:2025 · CWE-640 | A request with a spoofed `Host`, check the link in `/api/dev/outbox` | 97 | candidate |
-| IDEA-SEC-06b | The owner's email in responses about shared tasks | Sharing | API3:2023 · CWE-200 | Walk the JSON, as in the SEC-06 detector | 35 | candidate |
+| IDEA-SEC-20 | The password reset link is built from the `Host` header (reset link poisoning) | Password reset (stage 3) | A07:2025 · CWE-640 | A request with a spoofed `Host`, check the link in `/api/dev/outbox` | 97 | done as SEC-22: [requirements-v3-1.md](requirements-v3-1.md) |
+| IDEA-SEC-06b | The owner's email in responses about shared tasks | Sharing | API3:2023 · CWE-200 | Walk the JSON, as in the SEC-06 detector | 35 | done as SEC-23: [requirements-v3-1.md](requirements-v3-1.md) |
 | IDEA-SEC-21 | An `@user` mention reveals the task title to someone without access | Mentions (section 2) | A01:2025 | The recipient's notification has no task title | 59 | idea |
 | IDEA-SEC-22 | A user without access to the task can be made its assignee | Assignees (section 2) | A01:2025 · API1:2023 | `PATCH assigneeId` of a stranger → 422 | 32 | idea |
 
@@ -91,14 +91,14 @@ All three items were closed on 2026-12-27 (see [DECISIONS.md](../DECISIONS.md)):
 
 | ID | Дефект | Функция | Реестр | Как ловить | Gemini | Статус |
 | --- | --- | --- | --- | --- | --- | --- |
-| IDEA-FN-01 | Оптимистичное обновление без отката: при обрыве сети задача выглядит выполненной | Чекбокс «выполнено» | — | `page.route(...).abort()`, затем перезагрузка: состояние совпадает с сервером | 1 | кандидат |
-| IDEA-FN-02 | Значок «просрочено» горит у выполненной задачи | Сроки (этап 5) | — | `page.clock` + проверка значка | 44 | кандидат |
-| IDEA-FN-03 | «Осталось 0 дней», когда до срока 23 часа | Сроки (этап 5) | — | `page.clock` на границе суток | 47 | кандидат |
-| IDEA-FN-04 | Формат даты не следует локали | Сроки (этап 5) | — | Контексты `locale: 'ru-RU'` и `'en-US'` | 45 | кандидат |
+| IDEA-FN-01 | Оптимистичное обновление без отката: при обрыве сети задача выглядит выполненной | Чекбокс «выполнено» | — | `page.route(...).abort()`, затем перезагрузка: состояние совпадает с сервером | 1 | сделано как FN-30: [requirements-v3-1.md](requirements-v3-1.md#ru) |
+| IDEA-FN-02 | Значок «просрочено» горит у выполненной задачи | Сроки (этап 5) | — | `page.clock` + проверка значка | 44 | сделано как FN-31: [requirements-v3-1.md](requirements-v3-1.md#ru) |
+| IDEA-FN-03 | «Осталось 0 дней», когда до срока 23 часа | Сроки (этап 5) | — | `page.clock` на границе суток | 47 | сделано как FN-32: [requirements-v3-1.md](requirements-v3-1.md#ru) |
+| IDEA-FN-04 | Формат даты не следует локали | Сроки (этап 5) | — | Контексты `locale: 'ru-RU'` и `'en-US'` | 45 | сделано как FN-33a/b: [requirements-v3-1.md](requirements-v3-1.md#ru) |
 | IDEA-FN-05 | Белый экран из-за устаревших настроек в `localStorage` | Сохранённые фильтры | A10:2025 | Подложить старый формат через `addInitScript` | 82 | идея |
 | IDEA-FN-06 | Горячая клавиша срабатывает при вводе текста | Горячие клавиши (раздел 2) | — | Ввод в поле поиска не открывает окно | 87 | идея |
-| IDEA-SEC-20 | Ссылка сброса пароля строится из заголовка `Host` (подмена ссылки сброса) | Сброс пароля (этап 3) | A07:2025 · CWE-640 | Запрос с подменённым `Host`, проверка ссылки в `/api/dev/outbox` | 97 | кандидат |
-| IDEA-SEC-06b | Email владельца в ответах про общие задачи | Совместный доступ | API3:2023 · CWE-200 | Обход JSON, как в детекторе SEC-06 | 35 | кандидат |
+| IDEA-SEC-20 | Ссылка сброса пароля строится из заголовка `Host` (подмена ссылки сброса) | Сброс пароля (этап 3) | A07:2025 · CWE-640 | Запрос с подменённым `Host`, проверка ссылки в `/api/dev/outbox` | 97 | сделано как SEC-22: [requirements-v3-1.md](requirements-v3-1.md#ru) |
+| IDEA-SEC-06b | Email владельца в ответах про общие задачи | Совместный доступ | API3:2023 · CWE-200 | Обход JSON, как в детекторе SEC-06 | 35 | сделано как SEC-23: [requirements-v3-1.md](requirements-v3-1.md#ru) |
 | IDEA-SEC-21 | Упоминание `@user` раскрывает название задачи тому, у кого нет доступа | Упоминания (раздел 2) | A01:2025 | Уведомление получателя без заголовка задачи | 59 | идея |
 | IDEA-SEC-22 | Исполнителем можно назначить пользователя без доступа к задаче | Исполнители (раздел 2) | A01:2025 · API1:2023 | `PATCH assigneeId` чужого пользователя → 422 | 32 | идея |
 
